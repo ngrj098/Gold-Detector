@@ -4,8 +4,8 @@ One daemon thread per (venue, asset) ticker feed polls about once a second, so a
 slow feed never delays the others and the UI never waits on the network: each
 1-second UI refresh only reads the latest in-memory snapshot. Catalogs refresh
 every CATALOG_TTL_S; order books are polled only for pairs a worksheet is
-watching. Polling pauses when no viewer has asked for data for IDLE_TIMEOUT_S.
-No Streamlit calls are made from these threads.
+watching, and only matched contracts are parsed. Polling pauses when nobody has
+requested data for IDLE_TIMEOUT_S.
 """
 
 from __future__ import annotations

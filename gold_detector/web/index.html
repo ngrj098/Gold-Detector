@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Options Cross Scanner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<button id="sb-open" class="sb-open" type="button" aria-label="Open settings" aria-controls="sidebar" aria-expanded="false">»</button>
+
+<aside id="sidebar" class="sidebar" aria-label="Settings" aria-hidden="true">
+  <div class="sb-head">
+    <h2>Settings</h2>
+    <button id="sb-close" class="sb-close" type="button" aria-label="Close settings">«</button>
+  </div>
+
+  <fieldset class="field">
+    <legend class="field-label"><span>Direction</span><span class="tip" data-help="direction"></span></legend>
+    <label class="radio"><input type="radio" name="dir" value="both"> Both directions</label>
+    <label class="radio"><input type="radio" name="dir" value="delta_long"> Buy Delta → sell Bybit</label>
+    <label class="radio"><input type="radio" name="dir" value="bybit_long"> Buy Bybit → sell Delta</label>
+  </fieldset>
+
+  <div class="field">
+    <label class="field-label" for="s-max_age"><span>Max quote age (s)</span><span class="tip" data-help="max_age"></span></label>
+    <div class="num"><input id="s-max_age" type="number" min="3" max="120" step="1" inputmode="decimal"></div>
+  </div>
+  <label class="check"><input id="s-show_stale" type="checkbox"> Show stale rows (diagnostic) <span class="tip" data-help="show_stale"></span></label>
+  <label class="check"><input id="s-hide_calls" type="checkbox"> Hide short-call rows <span class="tip" data-help="hide_calls"></span></label>
+
+  <h3>Fees (taker estimate)</h3>
+  <div class="field">
+    <label class="field-label" for="s-preset"><span>Fee model</span><span class="tip" data-help="fee_model"></span></label>
+    <select id="s-preset"></select>
+  </div>
+  <div class="grid2">
+    <div class="field">
+      <label class="field-label" for="s-d_rate"><span>Delta rate %</span><span class="tip" data-help="d_rate"></span></label>
+      <div class="num"><input id="s-d_rate" type="number" min="0" max="1" step="0.005" inputmode="decimal"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="s-d_cap"><span>Delta cap %</span><span class="tip" data-help="d_cap"></span></label>
+      <div class="num"><input id="s-d_cap" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="s-b_rate"><span>Bybit rate %</span><span class="tip" data-help="b_rate"></span></label>
+      <div class="num"><input id="s-b_rate" type="number" min="0" max="1" step="0.005" inputmode="decimal"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="s-b_cap"><span>Bybit cap %</span><span class="tip" data-help="b_cap"></span></label>
+      <div class="num"><input id="s-b_cap" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div>
+    </div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="s-gst"><span>GST % on fees</span><span class="tip" data-help="gst"></span></label>
+    <div class="num"><input id="s-gst" type="number" min="0" max="50" step="1" inputmode="decimal"></div>
+  </div>
+  <p class="caption">Verify against your account tier. Bybit runs promotions (e.g. lower caps on short-dated options). Delivery fees are not part of the entry estimate.</p>
+
+  <h3>FX (worksheet only)</h3>
+  <div class="field">
+    <label class="field-label" for="s-fx_delta"><span>Delta INR per USD</span><span class="tip" data-help="fx_delta"></span></label>
+    <div class="num"><input id="s-fx_delta" type="number" min="1" max="500" step="0.5" inputmode="decimal"></div>
+  </div>
+  <div class="field">
+    <label class="field-label" for="s-fx_bybit"><span>Bybit INR per USDT (your assumption)</span><span class="tip" data-help="fx_bybit"></span></label>
+    <div class="num"><input id="s-fx_bybit" type="number" min="1" max="500" step="0.5" inputmode="decimal"></div>
+  </div>
+  <hr>
+  <p class="caption">Read-only scanner. Public market data, no API keys, no order placement. Nothing here is guaranteed arbitrage or financial advice.</p>
+</aside>
+<div id="scrim" class="scrim" hidden></div>
+
+<main class="container">
+  <h1 class="title">Options Cross Scanner</h1>
+  <p class="sub">Delta Exchange India vs Bybit · BTC, ETH &amp; XAUT · cross-venue option spreads in both directions · live every second · public data, no API keys</p>
+
+  <div class="filters">
+    <div class="field">
+      <label class="field-label" for="f-asset"><span>Asset</span><span class="tip" data-help="asset"></span></label>
+      <select id="f-asset">
+        <option value="ALL">BTC + ETH + XAUT</option><option value="BTC">BTC</option>
+        <option value="ETH">ETH</option><option value="XAUT">XAUT</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-expiry"><span>Expiry</span><span class="tip" data-help="expiry"></span></label>
+      <select id="f-expiry"><option value="all">All expiries</option></select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-type"><span>Type</span><span class="tip" data-help="type"></span></label>
+      <select id="f-type">
+        <option value="both">Calls + Puts</option><option value="CALL">Calls</option><option value="PUT">Puts</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-sort"><span>Sort</span><span class="tip" data-help="sort"></span></label>
+      <select id="f-sort">
+        <option value="diff">Biggest diff $</option><option value="pct">Biggest diff %</option>
+        <option value="net">Best net</option><option value="expiry">Soonest expiry</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-min_diff"><span>Min diff ($)</span><span class="tip" data-help="min_diff"></span></label>
+      <div class="num"><input id="f-min_diff" type="number" min="0" step="1" inputmode="decimal"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-min_pct"><span>Min diff (%)</span><span class="tip" data-help="min_pct"></span></label>
+      <div class="num"><input id="f-min_pct" type="number" min="0" step="5" inputmode="decimal"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="f-min_price"><span>Min price ($)</span><span class="tip" data-help="min_price"></span></label>
+      <div class="num"><input id="f-min_price" type="number" min="0" step="1" inputmode="decimal"></div>
+    </div>
+    <div class="field field-btn">
+      <button id="pause" class="btn primary" type="button">Pause</button>
+      <span class="tip" data-help="pause"></span>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" role="tab" data-view="scanner" aria-selected="true">Scanner</button>
+    <button class="tab" role="tab" data-view="worksheet" aria-selected="false">Worksheet</button>
+    <button class="tab" role="tab" data-view="health" aria-selected="false">System health</button>
+    <button class="tab" role="tab" data-view="risks" aria-selected="false">Risks &amp; notes</button>
+  </div>
+
+  <div id="conn" class="banner err" hidden></div>
+
+  <!-- ============================== Scanner ============================== -->
+  <section id="view-scanner" class="view">
+    <div class="cards">
+      <div class="card"><div class="card-label"><span>Matched contracts</span><span class="tip" data-help="m_matched"></span></div><div class="card-value" id="m-matched">—</div></div>
+      <div class="card"><div class="card-label"><span id="m-dearer-label">Positive cross spreads</span><span class="tip" data-help="m_dearer"></span></div><div class="card-value" id="m-positive">—</div></div>
+      <div class="card"><div class="card-label"><span>Rows shown (filtered)</span><span class="tip" data-help="m_rows"></span></div><div class="card-value" id="m-shown">—</div></div>
+      <div class="card"><div class="card-label"><span>Best net edge (USD)</span><span class="tip" data-help="m_best"></span></div><div class="card-value" id="m-best">—</div></div>
+      <div class="card"><div class="card-label"><span>Next refresh</span><span class="tip" data-help="m_refresh"></span></div><div class="card-value" id="m-refresh">1s</div></div>
+    </div>
+    <div id="status" class="status" aria-live="polite">Connecting to the exchanges…</div>
+    <div id="blocked" class="banner err" hidden></div>
+    <div id="warn" class="warn"></div>
+    <div class="table-wrap">
+      <table id="grid" class="grid">
+        <thead><tr></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="table-foot">
+      <button id="csv" class="btn" type="button" title="Download the rows currently shown, as CSV.">Export CSV</button>
+      <p class="caption">Diff $ = sell-venue bid − buy-venue ask, per 1 unit of underlying. Net = Diff − estimated taker fees. Delta prices are USD, Bybit USDT, and the venues settle at different times (4–8 h apart), so a positive Diff is a calendar/basis spread, not guaranteed arbitrage. Hover any header, card or control for details.</p>
+    </div>
+  </section>
+
+  <!-- ============================== Worksheet ============================== -->
+  <section id="view-worksheet" class="view" hidden>
+    <div class="field ws-pick">
+      <label class="field-label" for="ws-pick"><span>Opportunity</span><span class="tip" data-help="ws_pick"></span></label>
+      <select id="ws-pick"></select>
+    </div>
+    <p class="caption">The list is taken from the Scanner when you open this view; the worksheet itself refreshes every second.</p>
+    <div id="ws-empty" class="banner info" hidden>No scanner rows right now. Rows from the Scanner view appear here.</div>
+    <div id="ws-body" hidden>
+      <p id="ws-head" class="ws-head"></p>
+      <div class="ws-exp">
+        <div><strong>Delta expiry</strong> <span id="ws-dexp"></span><br>in <span id="ws-dcd"></span></div>
+        <div><strong>Bybit expiry</strong> <span id="ws-bexp"></span><br>in <span id="ws-bcd"></span></div>
+      </div>
+      <div id="ws-warnings"></div>
+      <div class="ws-inputs">
+        <div class="field">
+          <label class="field-label" for="ws-target"><span id="ws-target-label">Target size</span><span class="tip" data-help="ws_target"></span></label>
+          <div class="num"><input id="ws-target" type="number" min="0" step="0.01" inputmode="decimal"></div>
+        </div>
+        <fieldset class="field">
+          <legend class="field-label"><span>Sizing</span><span class="tip" data-help="ws_mode"></span></legend>
+          <div class="seg">
+            <label><input type="radio" name="ws-mode" value="underlying" checked><span>Underlying-matched</span></label>
+            <label><input type="radio" name="ws-mode" value="inr"><span>INR-exposure-matched</span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div id="ws-msg"></div>
+      <div id="ws-notes" class="caption"></div>
+      <div id="ws-result" hidden>
+        <div class="cards cards4">
+          <div class="card"><div class="card-label"><span>Gross entry credit (INR)</span><span class="tip" data-help="ws_gross"></span></div><div class="card-value" id="ws-gross">—</div></div>
+          <div class="card"><div class="card-label"><span>Entry fees incl. GST (INR)</span><span class="tip" data-help="ws_fees"></span></div><div class="card-value" id="ws-fees">—</div></div>
+          <div class="card"><div class="card-label"><span>Net opening credit (INR)</span><span class="tip" data-help="ws_net"></span></div><div class="card-value" id="ws-net">—</div></div>
+          <div class="card"><div class="card-label"><span>Net premium ratio</span><span class="tip" data-help="ws_ratio"></span></div><div class="card-value" id="ws-ratio">—</div></div>
+        </div>
+        <p><strong>Manual order instructions</strong> (you place both orders yourself; legs are not atomic)</p>
+        <ol id="ws-orders" class="orders"></ol>
+        <p class="caption">Margin not verified: each venue needs its own collateral; a profitable leg on one exchange cannot stop liquidation on the other. Revalidate quotes right before entry.</p>
+        <p><strong>Settlement scenarios (INR)</strong> <span class="tip" data-help="ws_grid"></span></p>
+        <div class="ws-inputs">
+          <fieldset class="field">
+            <legend class="field-label"><span>Centre grid on</span><span class="tip" data-help="ws_center"></span></legend>
+            <div class="seg">
+              <label><input type="radio" name="ws-center" value="strike" checked><span>Strike</span></label>
+              <label><input type="radio" name="ws-center" value="index"><span>Current index</span></label>
+            </div>
+          </fieldset>
+          <div class="field grow">
+            <label class="field-label" for="ws-shocks"><span>Shocks %</span><span class="tip" data-help="ws_shocks"></span></label>
+            <input id="ws-shocks" type="text" maxlength="200" value="-20,-10,-5,-3,-1,1,3,5,10,20" autocomplete="off">
+          </div>
+        </div>
+        <div id="ws-scen-msg"></div>
+        <div class="table-wrap short"><table id="ws-grid" class="grid scen"><thead></thead><tbody></tbody></table></div>
+        <p id="ws-scen-caption" class="caption"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Health ============================== -->
+  <section id="view-health" class="view" hidden>
+    <div class="table-wrap short">
+      <table id="health-table" class="grid">
+        <thead><tr>
+          <th>Venue</th><th>Asset</th><th title="catalog = instrument list (every 5 min); quotes = bulk tickers (about every 1 s).">Feed</th>
+          <th title="LIVE_REST = polling fine; RATE_LIMITED = venue returned HTTP 429, backing off; DISCONNECTED = network/HTTP error.">State</th>
+          <th>OK</th><th class="r" title="Instruments or tickers received in the last successful poll.">Rows</th>
+          <th class="r" title="Seconds since this feed last finished a poll.">Age s</th>
+          <th title="Last error message, if any. HTTP 403 from Bybit usually means the server's region is blocked.">Error</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="health-summary"></p>
+    <p id="health-fees"></p>
+    <div id="health-warn" class="warn"></div>
+    <p class="caption">Transport: REST polling in background threads (no WebSocket). One poller per server process serves all viewers; it pauses after 90 s without viewers. Delta limit is 20,000 weight / 5 min per IP; polling uses about 2,700.</p>
+  </section>
+
+  <!-- ============================== Risks ============================== -->
+  <section id="view-risks" class="view prose" hidden>
+    <p><strong>What this tool is.</strong> A read-only scanner of public quotes. It never asks for API keys and never places orders.</p>
+    <p><strong>Why a positive Diff is not free money.</strong></p>
+    <ul>
+      <li>Delta BTC/ETH options settle at 12:00 UTC (XAUT 16:00 UTC); Bybit options settle at 08:00 UTC. Same IST date ≠ same settlement instant (<code>CALENDAR_OFFSET</code>).</li>
+      <li>Delta India prices in USD (INR at a fixed rate); Bybit settles in USDT (<code>CURRENCY_BASIS</code>).</li>
+      <li>Each venue uses its own settlement index, margin and liquidation engine. Collateral is not shared.</li>
+      <li>Top-of-book size is shown liquidity, not reserved liquidity, and is shared with every other viewer.</li>
+      <li>Fees are estimates for a default tier; Net is unknown when an input is missing.</li>
+    </ul>
+    <p><strong>How the live refresh works.</strong> A background poller on the server fetches each venue's bulk ticker feed for each asset about once a second (6 feeds, in parallel threads). The browser asks the server for the latest snapshot every second and updates only the numbers that changed, so the page never reloads.</p>
+  </section>
+</main>
+
+<div id="tip-pop" class="tip-pop" role="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

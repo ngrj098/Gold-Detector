@@ -1,6 +1,8 @@
 .venv/
 __pycache__/
 *.pyc
-# Reference material kept local (screenshot contains third-party video content)
+# Local reference material, not part of the app
+OLD/
+image.png
 Gold_Detector_Delta_Bybit_Engineering_Specification.md
 Gold_Detector_Delta_Bybit_Engineering_Specification.png
