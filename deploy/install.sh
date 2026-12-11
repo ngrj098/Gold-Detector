@@ -144,12 +144,25 @@ LogRateLimitIntervalSec=60s
 LogRateLimitBurst=300
 # Hardening: read-only system, no privilege escalation, private /tmp.
 NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
+# Hide every other process (e.g. a trading bot's command line or environment with API keys).
+ProtectProc=invisible
+# Hide everything else under /opt, /srv, /mnt and /media; only this app's own folder is visible.
+TemporaryFileSystem=/opt:ro /srv:ro /mnt:ro /media:ro
+BindReadOnlyPaths=${PREFIX}
 ProtectKernelTunables=true
 ProtectKernelModules=true
+ProtectKernelLogs=true
 ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
 RestrictSUIDSGID=true
 LockPersonality=true
 UMask=0077

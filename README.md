@@ -105,6 +105,28 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). An 
     from the same IP do share it.
 - AWS does not charge for data coming into EC2. Data sent to your browser is small (gzip).
 
+### Security next to other programs (e.g. a trading bot)
+
+- Read-only: public market data only, no API keys, no order placement, no shell commands.
+  It only connects out to `api.india.delta.exchange` and `api.bybit.com` (hard allowlist).
+- Runs as its own unprivileged user with no Linux capabilities. It cannot see other processes
+  (`ProtectProc=invisible`), `/home`, `/root`, or anything in `/opt`, `/srv`, `/mnt`, `/media`
+  except its own folder, and the whole file system is read-only to it.
+- CPU and memory are capped, so even a flood of requests cannot starve the bot.
+- All web parameters are validated; responses carry strict security headers (CSP, no framing).
+
+**Most secure way to open it (no port exposed at all):** set `GD_HOST=127.0.0.1` in
+`/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, remove the port-8000 rule from
+the security group, and open it through an SSH tunnel from your own computer:
+
+```bash
+ssh -i ~/path/to/your-key.pem -L 8000:127.0.0.1:8000 ubuntu@<EC2-PUBLIC-IP>
+# then browse to http://localhost:8000/
+```
+
+If you keep the port open, limit the security-group rule to **My IP** and use `--auth`. Plain
+`http://` sends the password unencrypted, so use HTTPS (below) or the SSH tunnel when you can.
+
 ### Does it store any data?
 
 No. Gold Detector has no database and writes no files: the service runs with a read-only file
@@ -178,12 +200,25 @@ on the same server.
 
 ---
 
-## Run locally (development)
+## Run locally (development, any OS)
+
+The app itself is plain Python 3.10+ and runs on Linux, macOS and Windows. The installer
+(`deploy/install.sh`) and the always-on service are for Ubuntu/Debian with systemd only.
+
+Linux / macOS:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m gold_detector.server      # http://127.0.0.1:8000
+```
+
+Windows (PowerShell):
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m gold_detector.server   # http://127.0.0.1:8000
 ```
 
 Environment variables: `GD_HOST` (default `127.0.0.1`), `GD_PORT` (default `8000`),

@@ -164,6 +164,13 @@ def index():
     return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    # Browsers that ignore <link rel="icon"> still get the lightning-bolt icon.
+    return FileResponse(WEB / "favicon.svg", media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
