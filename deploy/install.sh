@@ -128,6 +128,20 @@ ExecStart=${PREFIX}/venv/bin/python -m gold_detector.server
 Restart=always
 RestartSec=3
 TimeoutStopSec=20
+# Resource limits so it can never starve other programs on the same machine
+# (measured use: ~80 MB RAM, a fraction of one vCPU).
+Nice=10
+CPUWeight=20
+CPUQuota=50%
+MemoryHigh=300M
+MemoryMax=400M
+TasksMax=64
+# The app writes no files. Logs go to the systemd journal (rotated by journald);
+# cap how much this service can log so an error storm cannot flood it.
+StandardOutput=journal
+StandardError=journal
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=300
 # Hardening: read-only system, no privilege escalation, private /tmp.
 NoNewPrivileges=true
 PrivateTmp=true

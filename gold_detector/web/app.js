@@ -167,6 +167,7 @@ $("#sb-open").addEventListener("click", () => setSidebar(true));
 $("#sb-close").addEventListener("click", () => setSidebar(false));
 $("#scrim").addEventListener("click", () => setSidebar(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { setSidebar(false); hideTip(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshNow(); });
 
 /* ------------------------------------------------------------------ bind controls */
 const FILTER_IDS = ["asset", "expiry", "type", "sort", "min_diff", "min_pct", "min_price"];
@@ -287,7 +288,9 @@ async function tick() {
   const mySeq = ++state.seq;
   const started = performance.now();
   try {
-    if (!state.paused || state.view === "risks") {
+    // A hidden/background tab does not poll, so a forgotten tab costs the server nothing
+    // and the background poller goes idle after 90 s.
+    if (!document.hidden && (!state.paused || state.view === "risks")) {
       if (state.view === "scanner") await refreshScan(mySeq);
       else if (state.view === "worksheet") await refreshWorksheet(mySeq);
       else if (state.view === "health") await refreshHealth(mySeq);

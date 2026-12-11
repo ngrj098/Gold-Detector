@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, Query, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -43,6 +44,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Gold Detector", version=__version__, lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
+# ~60 KB of JSON per second per open browser shrinks to a few KB.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 _AUTH = os.environ.get("GD_BASIC_AUTH", "")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "

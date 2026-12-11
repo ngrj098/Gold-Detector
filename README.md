@@ -80,6 +80,47 @@ for the network (`network-online.target`), restarts 3 s after any crash (`Restar
 never gives up retrying (`StartLimitIntervalSec=0`). The background market-data threads also
 recover on their own after exchange errors (exponential backoff up to 30 s).
 
+### Resource use (safe next to a trading bot)
+
+Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). An m6a.large
+(2 vCPU AMD EPYC, 8 GiB RAM) is roughly 3× faster per core, so expect lower CPU there.
+
+| State | CPU (test machine) | RAM | Network |
+|---|---|---|---|
+| No browser open (idle after 90 s) | ~1% of one core | ~80 MB | none |
+| 1 browser tab open | ~38% of one core (est. 10–15% of one m6a vCPU) | ~80 MB | ~0.5 MB/s in from the exchanges, ~9 KB/s out per tab |
+| 3 browser tabs open | ~57% of one core (est. 15–20% of one m6a vCPU) | ~81 MB | exchange traffic is shared; +9 KB/s out per tab |
+
+- **Polling stops when nobody is looking.** A hidden or background browser tab does not poll, and
+  the server's exchange polling pauses 90 s after the last request.
+- **Hard limits (systemd):** `CPUQuota=50%` (at most half of one vCPU), `CPUWeight=20` and `Nice=10`
+  (your bot gets CPU first), `MemoryHigh=300M` / `MemoryMax=400M`, `TasksMax=64`.
+- **Disk:** about 45 MB for the Python environment plus under 1 MB of code in `/opt/gold-detector`.
+- **Exchange rate limits** (per server IP):
+  - Bybit allows 600 requests per 5 s per IP; this app uses about 15 (≈2.5%).
+  - Delta India throttles unauthenticated requests by IP and authenticated requests by user ID.
+    This app only makes unauthenticated requests: about 2,700 of the IP's 20,000 weight per
+    5 minutes (≈14%), plus about 900 more while a Worksheet is open. A bot using API keys is
+    counted against its user ID, not this budget; any public (unauthenticated) calls the bot makes
+    from the same IP do share it.
+- AWS does not charge for data coming into EC2. Data sent to your browser is small (gzip).
+
+### Does it store any data?
+
+No. Gold Detector has no database and writes no files: the service runs with a read-only file
+system (`ProtectSystem=strict`), cannot read `/home` (`ProtectHome=true`), and runs as its own
+unprivileged user, so it cannot touch your trading bot's files. Market data lives only in memory
+and is gone on restart. Your browser keeps its own UI settings in `localStorage`.
+
+The only output is log lines in the systemd journal at `warning` level (`GD_LOG_LEVEL`), which
+journald rotates automatically. The service is also rate-limited to 300 log lines per minute
+(`LogRateLimitBurst`). To check or trim the journal:
+
+```bash
+journalctl -u gold-detector --disk-usage       # journal size (all services)
+sudo journalctl --vacuum-size=500M             # optional: shrink the whole journal to 500 MB
+```
+
 ### Everyday commands
 
 ```bash
