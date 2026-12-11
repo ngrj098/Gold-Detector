@@ -351,6 +351,13 @@ def scanner_view():
     m[4].metric("Next refresh", "Paused" if st.session_state.paused else f"{REFRESH_S}s",
                 help=H["m_refresh"])
     st.markdown(status_line(snap, t), unsafe_allow_html=True)
+    blocked = sorted({s.venue.title() for s in list(snap.cat_status) + list(snap.quote_status.values())
+                      if s.asset in assets and not s.ok and "403" in s.error})
+    if blocked:
+        st.error(f"{' and '.join(blocked)} refused this server's requests (HTTP 403). Exchanges block "
+                 "some regions; Bybit blocks the United States, where Streamlit Community Cloud runs. "
+                 "No pairs can be matched until the app runs on a server in a region the exchange "
+                 "serves (for example India). See README → Hosting.")
     warn = ""
     if stats["stale"] or stats["invalid"]:
         warn = (f'{stats["stale"]} pair(s) with stale quotes, {stats["invalid"]} quarantined '
