@@ -117,8 +117,9 @@ def scan_params(
 
 
 def _ready() -> Optional[JSONResponse]:
+    # 200 (not 503) while catalogs load, so browsers do not log a failed request.
     if not poller().wait_ready(0.01):
-        return JSONResponse({"loading": True}, status_code=503)
+        return JSONResponse({"loading": True})
     return None
 
 

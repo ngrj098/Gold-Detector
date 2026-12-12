@@ -157,8 +157,11 @@ function initSteppers(root = document) {
 /* ------------------------------------------------------------------ sidebar */
 function setSidebar(open) {
   const sb = $("#sidebar");
+  // Move focus out before hiding, otherwise Chrome logs "Blocked aria-hidden on an element
+  // because its descendant retained focus". `inert` also stops Tab reaching hidden inputs.
+  if (!open && sb.contains(document.activeElement)) $("#sb-open").focus();
   sb.classList.toggle("open", open);
-  sb.setAttribute("aria-hidden", String(!open));
+  sb.inert = !open;
   $("#sb-open").setAttribute("aria-expanded", String(open));
   $("#scrim").hidden = !open;
   if (open) $("#sb-close").focus();
@@ -274,7 +277,6 @@ function query(extra = {}) {
 
 async function getJSON(path) {
   const r = await fetch(path, { cache: "no-store", credentials: "same-origin" });
-  if (r.status === 503) return { loading: true };
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -296,11 +298,15 @@ async function tick() {
       else if (state.view === "health") await refreshHealth(mySeq);
     }
     setConn(null);
+    state.fails = 0;
   } catch (err) {
-    if (mySeq === state.seq) setConn("Cannot reach the Gold Detector server (" + err.message + "). Retrying every second…");
+    state.fails = (state.fails || 0) + 1;
+    if (mySeq === state.seq) setConn("Cannot reach the Gold Detector server (" + err.message + "). Retrying…");
   }
   if (mySeq !== state.seq) return; // a newer refresh superseded this one
-  const wait = Math.max(150, REFRESH_MS - (performance.now() - started));
+  // Back off up to 10 s while the server is unreachable (e.g. during a restart).
+  const base = state.fails ? Math.min(10000, 1000 * 2 ** (state.fails - 1)) : REFRESH_MS;
+  const wait = Math.max(150, base - (performance.now() - started));
   state.timer = setTimeout(tick, wait);
 }
 
@@ -516,9 +522,11 @@ async function refreshWorksheet(mySeq) {
   if (!id) return;
   const extra = {
     id, mode: radioValue("ws-mode"), center: radioValue("ws-center"),
-    shocks: $("#ws-shocks").value.slice(0, 200), fx_delta: state.s.fx_delta, fx_bybit: state.s.fx_bybit,
+    shocks: $("#ws-shocks").value.replace(/[^0-9.,\-+ ]/g, "").slice(0, 200),
+    fx_delta: state.s.fx_delta, fx_bybit: state.s.fx_bybit,
   };
-  if (id in state.wsTargets) extra.target = state.wsTargets[id];
+  // Keep every value inside the server's validated range so no request is rejected (HTTP 422).
+  if (id in state.wsTargets) extra.target = Math.min(1e6, Math.max(0, state.wsTargets[id]));
   const d = await getJSON("/api/worksheet?" + query(extra));
   if (mySeq !== state.seq || d.loading) return;
   if (!d.ok) { setChildren($("#ws-msg"), [banner("err", d.error)]); $("#ws-result").hidden = true; return; }
