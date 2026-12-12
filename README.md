@@ -226,9 +226,47 @@ sudo ./deploy/install.sh
 
 ### Uninstall
 
+Remove Gold Detector (service, app, settings, its certificates, Funnel config, service user):
+
 ```bash
 cd ~/Gold-Detector
 sudo ./deploy/uninstall.sh
+```
+
+**Complete removal**, including the downloaded repository and the optional extras. Only run the
+lines for things you installed and that nothing else on the server uses (e.g. skip Tailscale if
+another bot uses it):
+
+```bash
+# 1. Gold Detector itself (asks for confirmation)
+cd ~/Gold-Detector && sudo ./deploy/uninstall.sh
+
+# 2. Manual fallback if the repository is already gone
+sudo systemctl disable --now gold-detector
+sudo rm -f /etc/systemd/system/gold-detector.service && sudo systemctl daemon-reload
+sudo rm -rf /opt/gold-detector /etc/gold-detector /etc/gold-detector.env
+sudo rm -f /etc/letsencrypt/renewal-hooks/deploy/gold-detector.sh
+sudo userdel gold-detector
+
+# 3. Firewall rule (if ufw was active); also remove the port rule in your provider's firewall
+sudo ufw delete allow 8000/tcp
+
+# 4. Optional: private-link extras (only if nothing else uses Tailscale)
+sudo tailscale funnel reset
+sudo tailscale logout
+sudo apt-get purge -y tailscale
+
+# 5. Optional: Let's Encrypt extras (only if you used --domain)
+sudo certbot delete --cert-name scanner.example.com
+sudo ufw delete allow 80/tcp
+sudo apt-get purge -y certbot
+
+# 6. The downloaded repository
+cd ~ && rm -rf ~/Gold-Detector
+
+# 7. Check nothing is left
+systemctl status gold-detector --no-pager      # -> "could not be found"
+ls /opt/gold-detector /etc/gold-detector* 2>&1 # -> "No such file or directory"
 ```
 
 ---
