@@ -50,7 +50,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 # Reachable without logging in: the login page, its stylesheet/icon, and the health check.
-_PUBLIC = {"/login", "/healthz", "/favicon.ico", "/static/app.css", "/static/favicon.svg", "/static/login.js"}
+_PUBLIC = {"/login", "/healthz", "/favicon.ico", "/static/app.css", "/static/favicon.svg", "/static/login.js", "/static/theme.js"}
 
 
 @app.middleware("http")

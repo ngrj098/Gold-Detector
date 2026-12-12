@@ -131,7 +131,7 @@ echo -e "  URL:  \033[1;36mhttps://${DNS_NAME}/${TOKEN}/\033[0m"
 echo
 echo    "  * The link resolves to Tailscale's servers, not to this server."
 echo    "  * Anyone with the full link can open it; keep it private."
-echo    "    New link:  sudo ./deploy/tunnel.sh --new-link    Add a login:  --auth on install.sh"
+echo    "    New link:  sudo ./deploy/tunnel.sh --new-link    Add a login:  sudo ./deploy/install.sh --auth"
 echo    "  * Port ${PORT} now listens on 127.0.0.1 only. Also remove the port ${PORT}"
 echo    "    rule from your provider's firewall."
 echo    "  * Survives app restarts and server reboots: same link, nothing to re-run."

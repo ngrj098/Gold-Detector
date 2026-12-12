@@ -4,7 +4,8 @@
 #   sudo ./deploy/install.sh [options]
 #
 #   --port N              listen port (default 8000)
-#   --auth user:password  require a login page (change it by running again)
+#   --auth                require a login page; asks for username and password
+#   --auth user:password  same, without asking (change it by running again)
 #   --no-auth             remove the login
 #   --no-firewall         do not touch ufw
 #
@@ -21,6 +22,7 @@ SVC_USER="${APP_NAME}"
 PORT=""
 AUTH=""
 NO_AUTH=0
+ASK_AUTH=0
 FIREWALL=1
 
 die()  { echo -e "\n\033[1;31mERROR:\033[0m $*" >&2; exit 1; }
@@ -29,10 +31,11 @@ info() { echo -e "\033[1;34m==>\033[0m $*"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="${2:-}"; shift 2 ;;
-    --auth) AUTH="${2:-}"; shift 2 ;;
+    --auth)
+      if [[ -n "${2:-}" && "${2}" != --* ]]; then AUTH="$2"; shift 2; else ASK_AUTH=1; shift; fi ;;
     --no-auth) NO_AUTH=1; shift ;;
     --no-firewall) FIREWALL=0; shift ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -44,7 +47,29 @@ fi
 if [[ -n "$AUTH" ]] && ! [[ "$AUTH" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]]; then
   die "--auth must look like user:password (no spaces)"
 fi
-if [[ -n "$AUTH" && $NO_AUTH -eq 1 ]]; then die "use either --auth or --no-auth, not both"; fi
+if [[ ( -n "$AUTH" || $ASK_AUTH -eq 1 ) && $NO_AUTH -eq 1 ]]; then die "use either --auth or --no-auth, not both"; fi
+
+# Ask for the login in the terminal (password is not shown while typing).
+if [[ $ASK_AUTH -eq 1 ]]; then
+  [[ -t 0 ]] || die "--auth without a value needs an interactive terminal (or use --auth user:password)"
+  echo
+  echo "Set the login for the Gold Detector web page."
+  while true; do
+    read -r -p "  Username: " LOGIN_U
+    if [[ "$LOGIN_U" =~ ^[A-Za-z0-9._@-]{1,64}$ ]]; then break; fi
+    echo "  Use 1-64 letters, digits or . _ @ - (no spaces or ':')."
+  done
+  while true; do
+    read -r -s -p "  Password (hidden): " LOGIN_P; echo
+    if [[ ${#LOGIN_P} -lt 8 ]]; then echo "  Use at least 8 characters."; continue; fi
+    read -r -s -p "  Repeat password:   " LOGIN_P2; echo
+    if [[ "$LOGIN_P" != "$LOGIN_P2" ]]; then echo "  The passwords do not match, try again."; continue; fi
+    break
+  done
+  AUTH="${LOGIN_U}:${LOGIN_P}"
+  unset LOGIN_P LOGIN_P2
+  echo
+fi
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ -f "$SRC/gold_detector/server.py" ]] || die "run this from the Gold-Detector repository"
 
@@ -245,7 +270,7 @@ except Exception: print("")' 2>/dev/null || true)"
   fi
 fi
 
-LOGIN_NOTE="no login (anyone with the URL can view it; add one with: sudo ./deploy/install.sh --auth user:password)"
+LOGIN_NOTE="no login (anyone with the URL can view it; add one with: sudo ./deploy/install.sh --auth)"
 if [[ -n "$(get_env GD_AUTH_B64)" ]]; then
   LOGIN_USER="$(get_env GD_AUTH_B64 | base64 -d 2>/dev/null | cut -d: -f1)"
   LOGIN_NOTE="login page, user '${LOGIN_USER}' (remove with: sudo ./deploy/install.sh --no-auth)"

@@ -132,11 +132,21 @@ With a login, the dashboard is not shown at all until you sign in on a login pag
 both ways of opening the app: the private Tailscale link (Option B) and the IP link (Option A).
 On the IP link the password travels unencrypted (plain HTTP), so use it there only for testing.
 
-Choose your own user name and a strong password (no spaces), then run:
+Run this; it asks for a username and a password in the terminal (the password is hidden while
+you type, and you enter it twice):
 
 ```bash
-cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
+cd ~/Gold-Detector && sudo ./deploy/install.sh --auth
 ```
+
+```
+Set the login for the Gold Detector web page.
+  Username: trader
+  Password (hidden):
+  Repeat password:
+```
+
+Username: letters, digits or `. _ @ -`. Password: at least 8 characters.
 
 To remove the login later (the dashboard opens without a password again):
 
@@ -148,16 +158,17 @@ Open your link: you see a **Sign in** page. After signing in you stay logged in 
 for 30 days (also across server restarts). **Log out** is at the bottom of the settings sidebar
 (☰ menu). After 10 wrong attempts, sign-in is blocked for 5 minutes.
 
-Change user name or password (logs everyone out):
+Change user name or password (asks again; logs everyone out):
 
 ```bash
-cd ~/Gold-Detector && sudo ./deploy/install.sh --auth newuser:NewStrongPassword
+cd ~/Gold-Detector && sudo ./deploy/install.sh --auth
 ```
 
-Remove the login:
+Set the login in one line without being asked (for scripts; the password then appears in your
+shell history):
 
 ```bash
-cd ~/Gold-Detector && sudo ./deploy/install.sh --no-auth
+cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
 ```
 
 The login is stored base64-encoded in `/etc/gold-detector.env` (readable only by root). A plain
@@ -188,7 +199,7 @@ firewall instead of 8000 (Option A only; Option B needs no open port).
 |---|---|
 | IP link does not load at all | Allow inbound TCP 8000 in the provider's firewall. Check `sudo systemctl status gold-detector` shows `active (running)`. |
 | Login page keeps coming back after signing in | Update (`git pull && sudo ./deploy/install.sh`), then sign in again. Make sure the browser allows cookies for the link. |
-| Forgot the password | Set a new one: `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:NewStrongPassword` |
+| Forgot the password | Set a new one: `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth` |
 | Private link shows "Not found" | The random part or the final `/` is missing. Run `sudo ./deploy/tunnel.sh` to print the full link. |
 | Private link does not load | Run `tailscale funnel status`; it must list your `….ts.net` name. If not, run `sudo ./deploy/tunnel.sh` again. |
 | Private link works on one device but not another | Wait a few minutes for a brand-new link's DNS to spread, then retry. On office/school Wi-Fi that blocks new sites, try mobile data. |
@@ -248,7 +259,7 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). A t
 - Encryption comes from the private Tailscale link (`deploy/tunnel.sh`): HTTPS with a trusted
   certificate, server IP hidden, the app's port closed, and a random secret URL path. The app
   itself speaks plain HTTP on `127.0.0.1`, which never leaves the server.
-- Optional login on top: `install.sh --auth user:password`.
+- Optional login page on top: `sudo ./deploy/install.sh --auth` (asks for username and password).
 
 **Alternative without Tailscale (only you, no port exposed):** with the private link off, set
 `GD_HOST=127.0.0.1` in `/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, close
@@ -439,6 +450,8 @@ Run a single process only: the market-data poller lives inside it and is shared 
 - **UI** (`gold_detector/web/`): plain HTML/CSS/JS, no build step. The browser polls once a second
   and patches only the numbers that changed, so the page never reloads, rows keep their place
   and inputs keep focus. Settings are saved in the browser. The settings sidebar starts closed.
+  Dark mode is the default; the sun/moon button at the top right switches to light mode (also on
+  the login page), remembered per browser.
   Phones and tablets always show the desktop layout (fixed 1200 px viewport, pinch to zoom); the
   narrower layouts only apply to small desktop browser windows. Expiry dates show as DD-MM-YYYY.
   Risk labels are explained in the **Risks & notes** tab (the table has no Risk column).
