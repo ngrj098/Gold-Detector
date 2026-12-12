@@ -49,10 +49,9 @@ PORT="$(get_env GD_PORT)"; PORT="${PORT:-8000}"
 
 restart_and_wait() {
   local scheme="http"
-  [[ -n "$(get_env GD_SSL_CERT)" ]] && scheme="https"
   systemctl restart "$APP_NAME"
   for _ in $(seq 1 60); do
-    curl -fsSk "${scheme}://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1 && return 0
+    curl -fsS "${scheme}://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1 && return 0
     sleep 1
   done
   journalctl -u "$APP_NAME" -n 30 --no-pager || true
@@ -62,7 +61,7 @@ restart_and_wait() {
 if [[ "$MODE" == "off" ]]; then
   if command -v tailscale >/dev/null; then
     info "Turning off Tailscale Funnel"
-    tailscale funnel reset >/dev/null 2>&1 || true
+    tailscale funnel --https=443 off >/dev/null 2>&1 || true  # only this app's mapping
   fi
   set_env GD_HOST 0.0.0.0
   set_env GD_URL_TOKEN ""
@@ -103,11 +102,8 @@ fi
 set_env GD_HOST 127.0.0.1
 restart_and_wait
 
-if [[ -n "$(get_env GD_SSL_CERT)" ]]; then
-  TARGET="https+insecure://127.0.0.1:${PORT}"   # local self-signed hop; the public side uses Tailscale's certificate
-else
-  TARGET="http://127.0.0.1:${PORT}"
-fi
+# Local hop is plain HTTP on 127.0.0.1 (never leaves the server); Tailscale adds HTTPS publicly.
+TARGET="http://127.0.0.1:${PORT}"
 
 info "Publishing through Tailscale Funnel (public HTTPS on port 443)"
 if ! tailscale funnel --bg "$TARGET"; then
@@ -119,8 +115,7 @@ DNS_NAME="$(tailscale status --json | python3 -c 'import json,sys; print(json.lo
 [[ -n "$DNS_NAME" ]] || die "could not read this machine's Tailscale name (tailscale status)"
 
 # Check the app answers on the secret path (local hop that Funnel uses).
-LOCAL="${TARGET/https+insecure:/https:}"
-code="$(curl -sk -o /dev/null -w '%{http_code}' "${LOCAL}/${TOKEN}/" || true)"
+code="$(curl -s -o /dev/null -w '%{http_code}' "${TARGET}/${TOKEN}/" || true)"
 [[ "$code" == "200" ]] || die "the app did not answer on its private path (HTTP ${code}). Check: sudo journalctl -u ${APP_NAME} -n 50"
 systemctl is-enabled --quiet tailscaled || systemctl enable tailscaled >/dev/null 2>&1 || true
 

@@ -48,7 +48,6 @@ app = FastAPI(title="Gold Detector", version=__version__, lifespan=lifespan,
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 _AUTH = os.environ.get("GD_BASIC_AUTH", "")
-_HSTS = os.environ.get("GD_HSTS", "0") == "1"  # only with a publicly trusted certificate
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
@@ -76,8 +75,6 @@ async def security(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
-    if _HSTS and request.url.scheme == "https":
-        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     elif request.url.path.startswith("/static/") and "cache-control" not in resp.headers:
@@ -228,11 +225,8 @@ def main() -> None:
 
     host = os.environ.get("GD_HOST", "127.0.0.1")
     port = int(os.environ.get("GD_PORT", "8000"))
-    cert = os.environ.get("GD_SSL_CERT", "").strip()
-    key = os.environ.get("GD_SSL_KEY", "").strip()
-    tls = {"ssl_certfile": cert, "ssl_keyfile": key} if cert and key else {}
     uvicorn.run(asgi_app(), host=host, port=port, workers=1, proxy_headers=True,
-                log_level=os.environ.get("GD_LOG_LEVEL", "info"), **tls)
+                log_level=os.environ.get("GD_LOG_LEVEL", "info"))
 
 
 if __name__ == "__main__":

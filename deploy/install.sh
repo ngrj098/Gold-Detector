@@ -5,31 +5,21 @@
 #
 #   --port N              listen port (default 8000)
 #   --auth user:password  require a browser login
-#   --domain NAME --email ADDR   free trusted HTTPS certificate from Let's Encrypt
-#                         (DNS of NAME must point here and port 80 must be free/open)
-#   --cert FILE --key FILE       use your own HTTPS certificate
-#   --no-ssl              plain HTTP (not recommended)
 #   --no-firewall         do not touch ufw
 #
-# Default: HTTPS with a self-signed certificate (traffic is encrypted; the browser
-# shows a one-time warning you accept). Re-run after `git pull` to update; it is idempotent.
+# The app speaks plain HTTP. For an encrypted link that also hides the server IP,
+# run deploy/tunnel.sh afterwards (Tailscale Funnel provides HTTPS).
+# Re-run after `git pull` to update; it is idempotent.
 set -euo pipefail
 
 APP_NAME="gold-detector"
 PREFIX="/opt/${APP_NAME}"
 ENV_FILE="/etc/${APP_NAME}.env"
-TLS_DIR="/etc/${APP_NAME}/tls"
 UNIT_FILE="/etc/systemd/system/${APP_NAME}.service"
-LE_HOOK="/etc/letsencrypt/renewal-hooks/deploy/${APP_NAME}.sh"
 SVC_USER="${APP_NAME}"
 PORT=""
 AUTH=""
 FIREWALL=1
-SSL_REQ=""      # selfsigned | letsencrypt | custom | off (empty = keep current / default)
-DOMAIN=""
-EMAIL=""
-CERT_SRC=""
-KEY_SRC=""
 
 die()  { echo -e "\n\033[1;31mERROR:\033[0m $*" >&2; exit 1; }
 info() { echo -e "\033[1;34m==>\033[0m $*"; }
@@ -38,14 +28,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="${2:-}"; shift 2 ;;
     --auth) AUTH="${2:-}"; shift 2 ;;
-    --domain) DOMAIN="${2:-}"; SSL_REQ="letsencrypt"; shift 2 ;;
-    --email) EMAIL="${2:-}"; shift 2 ;;
-    --cert) CERT_SRC="${2:-}"; SSL_REQ="custom"; shift 2 ;;
-    --key) KEY_SRC="${2:-}"; shift 2 ;;
-    --self-signed) SSL_REQ="selfsigned"; shift ;;
-    --no-ssl) SSL_REQ="off"; shift ;;
     --no-firewall) FIREWALL=0; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -57,14 +41,6 @@ fi
 if [[ -n "$AUTH" ]] && ! [[ "$AUTH" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]]; then
   die "--auth must look like user:password (no spaces)"
 fi
-if [[ "$SSL_REQ" == "letsencrypt" ]]; then
-  [[ "$DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$ ]] || die "--domain must be a domain name like scanner.example.com"
-  [[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "--domain also needs --email you@example.com (for expiry notices)"
-fi
-if [[ "$SSL_REQ" == "custom" ]]; then
-  [[ -r "$CERT_SRC" && -r "$KEY_SRC" ]] || die "--cert and --key must both point to readable files"
-fi
-
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ -f "$SRC/gold_detector/server.py" ]] || die "run this from the Gold-Detector repository"
 
@@ -144,101 +120,11 @@ if ss -ltnH "( sport = :${PORT} )" 2>/dev/null | grep -q .; then
   fi
 fi
 
-# ---------------------------------------------------------------- HTTPS / TLS
-SSL_MODE="${SSL_REQ:-$(get_env GD_SSL_MODE)}"
-SSL_MODE="${SSL_MODE:-selfsigned}"
-mkdir -p "$TLS_DIR"
-chown root:"$SVC_USER" "/etc/${APP_NAME}" "$TLS_DIR"
-chmod 750 "/etc/${APP_NAME}" "$TLS_DIR"
-CERT="$TLS_DIR/cert.pem"
-KEY="$TLS_DIR/key.pem"
-
-install_pair() { # CERT_FILE KEY_FILE -> TLS_DIR, readable by the service only
-  install -m 640 -o root -g "$SVC_USER" "$1" "$CERT"
-  install -m 640 -o root -g "$SVC_USER" "$2" "$KEY"
-}
-
-case "$SSL_MODE" in
-  selfsigned)
-    SAN="DNS:localhost,IP:127.0.0.1"
-    [[ -n "$PUBLIC_IP" ]] && SAN="IP:${PUBLIC_IP},${SAN}"
-    regen=1
-    if [[ -f "$CERT" && -f "$KEY" && "$(get_env GD_SSL_MODE)" == "selfsigned" ]] \
-       && openssl x509 -in "$CERT" -noout -checkend 2592000 >/dev/null 2>&1; then
-      regen=0
-      # New public IP? Re-issue so the certificate matches the address you browse to.
-      if [[ -n "$PUBLIC_IP" ]] && ! openssl x509 -in "$CERT" -noout -ext subjectAltName 2>/dev/null | grep -q "IP Address:${PUBLIC_IP}"; then regen=1; fi
-    fi
-    if [[ $regen -eq 1 ]]; then
-      info "Creating a self-signed HTTPS certificate (${SAN})"
-      tmp="$(mktemp -d)"
-      openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
-        -keyout "$tmp/key.pem" -out "$tmp/cert.pem" \
-        -subj "/CN=${PUBLIC_IP:-gold-detector}" -addext "subjectAltName=${SAN}" >/dev/null 2>&1 \
-        || die "openssl could not create a certificate"
-      install_pair "$tmp/cert.pem" "$tmp/key.pem"
-      rm -rf "$tmp"
-    else
-      info "Keeping existing self-signed certificate"
-    fi
-    ;;
-  letsencrypt)
-    [[ -n "$DOMAIN" ]] || DOMAIN="$(get_env GD_SSL_DOMAIN)"
-    [[ -n "$DOMAIN" ]] || die "Let's Encrypt mode needs --domain NAME --email ADDR"
-    info "Getting a Let's Encrypt certificate for ${DOMAIN}"
-    apt-get install -y -qq certbot >/dev/null
-    if ss -ltnH "( sport = :80 )" 2>/dev/null | grep -q .; then
-      ss -ltnp "( sport = :80 )" || true
-      die "port 80 is used by another program (shown above), so certbot cannot verify ${DOMAIN}.
-       Use the default self-signed HTTPS (re-run without --domain), or --cert/--key with a certificate you already have."
-    fi
-    if [[ $FIREWALL -eq 1 ]] && command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-      ufw allow 80/tcp >/dev/null
-    fi
-    LE_ARGS=(certonly --standalone --non-interactive --agree-tos --keep-until-expiring -d "$DOMAIN")
-    if [[ -n "$EMAIL" ]]; then LE_ARGS+=(--email "$EMAIL"); else LE_ARGS+=(--register-unsafely-without-email); fi
-    certbot "${LE_ARGS[@]}" || die "certbot failed. Check that ${DOMAIN} points to ${PUBLIC_IP:-this server} and inbound TCP 80 is open in your provider's firewall."
-    mkdir -p "$(dirname "$LE_HOOK")"
-    cat >"$LE_HOOK" <<EOF
-#!/bin/sh
-# Copy renewed certificate for Gold Detector and restart it (run by certbot after renewal).
-set -e
-case " \$RENEWED_DOMAINS " in *" ${DOMAIN} "*) ;; *) [ -n "\$RENEWED_DOMAINS" ] && exit 0 ;; esac
-install -m 640 -o root -g ${SVC_USER} /etc/letsencrypt/live/${DOMAIN}/fullchain.pem ${CERT}
-install -m 640 -o root -g ${SVC_USER} /etc/letsencrypt/live/${DOMAIN}/privkey.pem ${KEY}
-systemctl restart ${APP_NAME}
-EOF
-    chmod 755 "$LE_HOOK"
-    install_pair "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" "/etc/letsencrypt/live/${DOMAIN}/privkey.pem"
-    set_env GD_SSL_DOMAIN "$DOMAIN"
-    ;;
-  custom)
-    if [[ -n "$CERT_SRC" ]]; then
-      info "Installing your certificate"
-      install_pair "$CERT_SRC" "$KEY_SRC"
-    else
-      [[ -f "$CERT" && -f "$KEY" ]] || die "custom certificate mode but no files in $TLS_DIR; pass --cert and --key"
-      info "Keeping existing custom certificate"
-    fi
-    ;;
-  off)
-    info "HTTPS disabled (--no-ssl): traffic will be plain HTTP"
-    ;;
-  *) die "unknown GD_SSL_MODE '$SSL_MODE' in $ENV_FILE" ;;
-esac
-
-set_env GD_SSL_MODE "$SSL_MODE"
-if [[ "$SSL_MODE" == "off" ]]; then
-  set_env GD_SSL_CERT ""
-  set_env GD_SSL_KEY ""
-  SCHEME="http"
-else
-  set_env GD_SSL_CERT "$CERT"
-  set_env GD_SSL_KEY "$KEY"
-  SCHEME="https"
-fi
-# Tell browsers to stay on HTTPS only when the certificate is publicly trusted.
-if [[ "$SSL_MODE" == "letsencrypt" || "$SSL_MODE" == "custom" ]]; then set_env GD_HSTS 1; else set_env GD_HSTS 0; fi
+# ---------------------------------------------------------------- remove old built-in SSL (now handled by the tunnel)
+for k in GD_SSL_MODE GD_SSL_CERT GD_SSL_KEY GD_SSL_DOMAIN GD_HSTS; do sed -i "/^${k}=/d" "$ENV_FILE"; done
+rm -rf "/etc/${APP_NAME}"
+rm -f "/etc/letsencrypt/renewal-hooks/deploy/${APP_NAME}.sh"
+SCHEME="http"
 
 # ---------------------------------------------------------------- systemd (boot + crash proof)
 info "Installing systemd service ${APP_NAME}"
@@ -316,11 +202,10 @@ if [[ $FIREWALL -eq 1 && "$(get_env GD_HOST)" != "127.0.0.1" ]] && command -v uf
 fi
 
 # ---------------------------------------------------------------- wait until healthy
-info "Waiting for the service to answer on port ${PORT} (${SCHEME})"
+info "Waiting for the service to answer on port ${PORT}"
 ok=0
 for _ in $(seq 1 60); do
-  # -k: the local check accepts the self-signed certificate.
-  if curl -fsSk "${SCHEME}://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then ok=1; break; fi
+  if curl -fsS "${SCHEME}://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then ok=1; break; fi
   sleep 1
 done
 if [[ $ok -ne 1 ]]; then
@@ -330,7 +215,6 @@ fi
 
 # ---------------------------------------------------------------- summary
 HOST_SHOWN="${PUBLIC_IP:-<your-server-ip>}"
-[[ "$SSL_MODE" == "letsencrypt" ]] && HOST_SHOWN="$(get_env GD_SSL_DOMAIN)"
 URL_PATH="/"
 [[ -n "$(get_env GD_URL_TOKEN)" ]] && URL_PATH="/$(get_env GD_URL_TOKEN)/"
 PUBLIC_URL="${SCHEME}://${HOST_SHOWN}:${PORT}${URL_PATH}"
@@ -349,13 +233,11 @@ fi
 LOGIN_NOTE="no login (anyone with the URL can view it; add one with: sudo ./deploy/install.sh --auth user:password)"
 [[ -n "$(get_env GD_BASIC_AUTH)" ]] && LOGIN_NOTE="login required (user:password from ${ENV_FILE})"
 
-case "$SSL_MODE" in
-  selfsigned)  TLS_NOTE="HTTPS, self-signed certificate. Traffic is encrypted. The browser warns once:
-               click 'Advanced' -> 'Proceed'. For a trusted certificate use --domain." ;;
-  letsencrypt) TLS_NOTE="HTTPS, trusted Let's Encrypt certificate (renews automatically)." ;;
-  custom)      TLS_NOTE="HTTPS, your own certificate." ;;
-  off)         TLS_NOTE="plain HTTP, NOT encrypted (re-run without --no-ssl to enable HTTPS)." ;;
-esac
+TLS_NOTE="plain HTTP (not encrypted). For an encrypted link that hides the server IP:
+               cd ~/Gold-Detector && sudo ./deploy/tunnel.sh"
+if [[ "$(get_env GD_HOST)" == "127.0.0.1" ]]; then
+  TLS_NOTE="encrypted by Tailscale (HTTPS); the app's port is closed to the internet."
+fi
 
 echo
 echo -e "\033[1;32m============================================================\033[0m"
@@ -367,8 +249,10 @@ echo    "  Security:    ${TLS_NOTE}"
 echo    "  Access:      ${LOGIN_NOTE}"
 echo
 echo    "  Starts on boot and restarts automatically if it crashes."
-echo    "  If the URL does not load: allow inbound TCP port ${PORT} in your server"
-echo    "  provider's firewall / security group (source: your IP, or anyone)."
+if [[ "$(get_env GD_HOST)" != "127.0.0.1" ]]; then
+  echo    "  If the URL does not load: allow inbound TCP port ${PORT} in your server"
+  echo    "  provider's firewall / security group (source: your IP, or anyone)."
+fi
 echo
 echo    "  Status:   sudo systemctl status ${APP_NAME}"
 echo    "  Logs:     sudo journalctl -u ${APP_NAME} -f"

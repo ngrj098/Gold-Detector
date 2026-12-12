@@ -50,26 +50,28 @@ It takes 1–3 minutes and ends with a box like this:
 
 ```
   Gold Detector is running
-  Public URL:  https://203.0.113.10:8000/
+  Public URL:  http://203.0.113.10:8000/
 ```
 
 The address is your server's real public IP, detected during install (never hard-coded).
 
-### Step 4: Choose how to open it (pick ONE)
+### Step 4: Choose how to open it (pick ONE; Option B is recommended)
 
-#### Option A: IP link (simplest)
+#### Option A: IP link (quick test only)
 
 1. In your provider's firewall (AWS: *security group*; others: *firewall rules*), allow
    **inbound TCP port 8000**. Set the source to your own IP if possible.
-2. Open the **Public URL** from Step 3, for example `https://203.0.113.10:8000/`.
-3. The browser says "Your connection is not private". This is expected: the traffic is
-   encrypted, but the certificate is self-made. Click **Advanced → Proceed** (once per browser).
+2. Open the **Public URL** from Step 3, for example `http://203.0.113.10:8000/`.
+
+This link is plain HTTP: not encrypted, and it shows the server IP. Use Option B for daily use.
 
 #### Option B: Private link that hides the server IP (Tailscale)
 
-You get a link like `https://gd-3fa9c1d2.tail1234.ts.net/q8Zk2vYp0rT6mWbN4xLc9eHs/` with a
-trusted certificate (no browser warning) and the server IP hidden. You need a free Tailscale
-account (sign in with Google, Microsoft or GitHub).
+You get a link like `https://gd-3fa9c1d2.tail1234.ts.net/q8Zk2vYp0rT6mWbN4xLc9eHs/`. Tailscale
+encrypts all traffic with a trusted HTTPS certificate (no browser warning) and the server IP stays
+hidden. You need a free Tailscale account (sign in with Google, Microsoft or GitHub) on the server
+only. **The link works on any device and network** (phone, tablet, laptop, other people's
+computers, mobile data) in any normal browser; viewers do not install Tailscale or sign in.
 
 1. Run this **one** command:
 
@@ -122,39 +124,22 @@ Each option is remembered in `/etc/gold-detector.env`; a plain re-run of `instal
 | Goal | Command |
 |---|---|
 | Use another port (8000 is taken) | `sudo ./deploy/install.sh --port 8090` |
-| Trusted HTTPS with your own domain (Let's Encrypt) | `sudo ./deploy/install.sh --domain scanner.example.com --email you@example.com` |
-| Use a certificate you already have | `sudo ./deploy/install.sh --cert /path/fullchain.pem --key /path/privkey.pem` |
-| Back to the default self-signed certificate | `sudo ./deploy/install.sh --self-signed` |
-| Plain HTTP, no encryption (not recommended) | `sudo ./deploy/install.sh --no-ssl` |
 | Do not change ufw | `sudo ./deploy/install.sh --no-firewall` |
 
 Run these from `~/Gold-Detector`. If you change the port, open that port in your provider's
-firewall instead of 8000. Let's Encrypt needs a domain whose `A` record points at the server and
-port 80 free and open; if port 80 is used by another site, use Option B instead.
+firewall instead of 8000 (Option A only; Option B needs no open port).
 
 ### Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | IP link does not load at all | Allow inbound TCP 8000 in the provider's firewall. Check `sudo systemctl status gold-detector` shows `active (running)`. |
-| "Your connection is not private" | Expected with Option A. Click Advanced → Proceed, or use Option B. |
 | Private link shows "Not found" | The random part or the final `/` is missing. Run `sudo ./deploy/tunnel.sh` to print the full link. |
 | Private link does not load | Run `tailscale funnel status`; it must list your `….ts.net` name. If not, run `sudo ./deploy/tunnel.sh` again. |
+| Private link works on one device but not another | Wait a few minutes for a brand-new link's DNS to spread, then retry. On office/school Wi-Fi that blocks new sites, try mobile data. |
 | IP link stopped working after `tunnel.sh` | Normal: the private link closes the port. Use the private link, or run `sudo ./deploy/tunnel.sh --off`. |
 | Bybit dots are red, "HTTP 403" | The server's region is blocked by Bybit; use a server in another region (e.g. India). |
 | Anything else | `sudo journalctl -u gold-detector -n 50 --no-pager` shows the last log lines. |
-
-### HTTPS details
-
-| Mode | Browser warning | Notes |
-|---|---|---|
-| Self-signed (default) | Once per browser | Encrypted. Re-issued automatically when the public IP changes or within 30 days of expiry. |
-| Private Tailscale link | None | Hides the server IP; random URL; certificate from Tailscale. |
-| Let's Encrypt (`--domain`) | None | Renews automatically. |
-| Your own certificate (`--cert`/`--key`) | None | Re-run with new files when it expires. |
-
-With a trusted certificate (Let's Encrypt or your own) the app also sends HSTS. Certificates live in
-`/etc/gold-detector/tls/`, readable only by root and the service.
 
 ### What the installer sets up
 
@@ -162,8 +147,7 @@ With a trusted certificate (Let's Encrypt or your own) the app also sends HSTS. 
 |---|---|
 | App code | `/opt/gold-detector/app` |
 | Python environment | `/opt/gold-detector/venv` (FastAPI, uvicorn, requests) |
-| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_BASIC_AUTH`, `GD_SSL_*`, `GD_URL_TOKEN`, `GD_HSTS`, `GD_LOG_LEVEL`) |
-| HTTPS certificate | `/etc/gold-detector/tls/cert.pem`, `key.pem` |
+| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_BASIC_AUTH`, `GD_URL_TOKEN`, `GD_LOG_LEVEL`) |
 | Service | `/etc/systemd/system/gold-detector.service`, runs as the unprivileged user `gold-detector` |
 
 **Restart and reboot proof:** the service is enabled at boot (`WantedBy=multi-user.target`), waits
@@ -206,21 +190,21 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). A t
   except its own folder, and the whole file system is read-only to it.
 - CPU and memory are capped, so even a flood of requests cannot starve the bot.
 - All web parameters are validated; responses carry strict security headers (CSP, no framing).
-- HTTPS by default (self-signed, Let's Encrypt or your own certificate); optional random secret URL
-  path and private Tailscale link that hides the server IP.
+- Encryption comes from the private Tailscale link (`deploy/tunnel.sh`): HTTPS with a trusted
+  certificate, server IP hidden, the app's port closed, and a random secret URL path. The app
+  itself speaks plain HTTP on `127.0.0.1`, which never leaves the server.
+- Optional login on top: `install.sh --auth user:password`.
 
-**Most secure way to open it (no port exposed at all):** set `GD_HOST=127.0.0.1` in
-`/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, close port 8000 in your
-provider's firewall, and open it through an SSH tunnel from your own computer:
+**Alternative without Tailscale (only you, no port exposed):** with the private link off, set
+`GD_HOST=127.0.0.1` in `/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, close
+port 8000 in your provider's firewall, and open it through an SSH tunnel from your own computer:
 
 ```bash
-ssh -L 8000:127.0.0.1:8000 <user>@<SERVER-PUBLIC-IP>
-# then browse to http://localhost:8000/
+ssh -i ~/your-key.pem -L 8000:127.0.0.1:8000 ubuntu@<SERVER-PUBLIC-IP>
 ```
 
-If you keep the port open, allow only your own IP in the provider's firewall and use `--auth`.
-HTTPS is on by default, so the password and data are encrypted in transit. A private Tailscale
-link (`deploy/tunnel.sh`) also hides the server IP and closes the port.
+Then browse to `http://localhost:8000/`. Avoid using the plain IP link (Option A) with a login:
+over plain HTTP the password is not encrypted.
 
 ### Does it store any data?
 
@@ -265,7 +249,7 @@ systemctl is-active gold-detector
 ```
 
 ```bash
-curl -sk https://127.0.0.1:8000/healthz
+curl -s http://127.0.0.1:8000/healthz
 ```
 
 ```bash
@@ -281,11 +265,11 @@ Expected: `active`, then `{"ok":true,...}`, then (only if you use the private li
 cd ~/Gold-Detector && git pull && sudo ./deploy/install.sh
 ```
 
-Your settings, certificate and private link are kept.
+Your settings and private link are kept.
 
 ### Uninstall
 
-**Normal uninstall** (service, app, settings, certificates, private-link setting, service user).
+**Normal uninstall** (service, app, settings, private-link setting, service user).
 It asks for confirmation:
 
 ```bash
@@ -308,12 +292,6 @@ Remove Tailscale (**skip if anything else on this server uses Tailscale**):
 sudo tailscale logout && sudo apt-get purge -y tailscale
 ```
 
-Remove the Let's Encrypt certificate (only if you used `--domain`; use your domain name):
-
-```bash
-sudo certbot delete --cert-name scanner.example.com
-```
-
 Delete the downloaded repository:
 
 ```bash
@@ -323,13 +301,13 @@ cd ~ && rm -rf ~/Gold-Detector
 Check nothing is left (expected: "could not be found" and "No such file or directory"):
 
 ```bash
-systemctl status gold-detector --no-pager; ls /opt/gold-detector /etc/gold-detector /etc/gold-detector.env
+systemctl status gold-detector --no-pager; ls /opt/gold-detector /etc/gold-detector.env
 ```
 
 If the repository was already deleted before uninstalling, remove Gold Detector by hand:
 
 ```bash
-sudo systemctl disable --now gold-detector; sudo rm -f /etc/systemd/system/gold-detector.service; sudo systemctl daemon-reload; sudo rm -rf /opt/gold-detector /etc/gold-detector /etc/gold-detector.env /etc/letsencrypt/renewal-hooks/deploy/gold-detector.sh; sudo userdel gold-detector
+sudo systemctl disable --now gold-detector; sudo rm -f /etc/systemd/system/gold-detector.service; sudo systemctl daemon-reload; sudo rm -rf /opt/gold-detector /etc/gold-detector.env; sudo userdel gold-detector
 ```
 
 ---
@@ -356,9 +334,8 @@ py -3 -m venv .venv
 ```
 
 Environment variables: `GD_HOST` (default `127.0.0.1`), `GD_PORT` (default `8000`),
-`GD_BASIC_AUTH` (`user:password`, optional), `GD_SSL_CERT` / `GD_SSL_KEY` (PEM files; HTTPS when
-both are set), `GD_URL_TOKEN` (serve only under `/<token>/`, 16+ letters/digits/`-`/`_`),
-`GD_HSTS` (`1` with a trusted certificate), `GD_LOG_LEVEL` (default `info`).
+`GD_BASIC_AUTH` (`user:password`, optional), `GD_URL_TOKEN` (serve only under `/<token>/`,
+16+ letters/digits/`-`/`_`), `GD_LOG_LEVEL` (default `info`).
 Run a single process only: the market-data poller lives inside it and is shared by all browsers.
 
 ---
