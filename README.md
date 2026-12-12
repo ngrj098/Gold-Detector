@@ -99,12 +99,29 @@ Tailscale, or its key expires (step 6).
 
 Run `tunnel.sh` again any time to print the same link. Other tunnel commands (run only if needed):
 
-| Goal | Command |
-|---|---|
-| Show the link again | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh` |
-| Make a new random link (old one stops working) | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --new-link` |
-| Turn the private link off, back to Option A | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --off` |
-| Sign in with a Tailscale auth key instead of the browser | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --authkey <your-tskey>` |
+Show the link again:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/tunnel.sh
+```
+
+Make a new random link (old one stops working):
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --new-link
+```
+
+Turn the private link off, back to Option A:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --off
+```
+
+Sign in with a Tailscale auth key instead of the browser:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --authkey <your-tskey>
+```
 
 If the server already uses Tailscale (e.g. for another bot), the script keeps its machine name and
 only adds the link. Anyone with the full link can open it; keep it private.
@@ -121,14 +138,27 @@ Choose your own user name and a strong password (no spaces), then run:
 cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
 ```
 
+To remove the login later (the dashboard opens without a password again):
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh --no-auth
+```
+
 Open your link: you see a **Sign in** page. After signing in you stay logged in on that browser
 for 30 days (also across server restarts). **Log out** is at the bottom of the settings sidebar
 (☰ menu). After 10 wrong attempts, sign-in is blocked for 5 minutes.
 
-| Goal | Command |
-|---|---|
-| Change user name or password (logs everyone out) | `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth newuser:NewStrongPassword` |
-| Remove the login | `cd ~/Gold-Detector && sudo ./deploy/install.sh --no-auth` |
+Change user name or password (logs everyone out):
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh --auth newuser:NewStrongPassword
+```
+
+Remove the login:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh --no-auth
+```
 
 The login is stored base64-encoded in `/etc/gold-detector.env` (readable only by root). A plain
 re-run of `install.sh` keeps it.
@@ -137,12 +167,19 @@ re-run of `install.sh` keeps it.
 
 Each option is remembered in `/etc/gold-detector.env`; a plain re-run of `install.sh` keeps it.
 
-| Goal | Command |
-|---|---|
-| Use another port (8000 is taken) | `sudo ./deploy/install.sh --port 8090` |
-| Do not change ufw | `sudo ./deploy/install.sh --no-firewall` |
+Use another port (8000 is taken):
 
-Run these from `~/Gold-Detector`. If you change the port, open that port in your provider's
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh --port 8090
+```
+
+Do not change ufw:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh --no-firewall
+```
+
+If you change the port, open that port in your provider's
 firewall instead of 8000 (Option A only; Option B needs no open port).
 
 ### Troubleshooting
@@ -244,15 +281,47 @@ sudo journalctl --vacuum-size=500M             # optional: shrink the whole jour
 
 Each command is separate; run only the one you need.
 
-| Goal | Command |
-|---|---|
-| Is it running? | `sudo systemctl status gold-detector` |
-| Live logs (press Ctrl+C to stop watching) | `sudo journalctl -u gold-detector -f` |
-| Restart | `sudo systemctl restart gold-detector` |
-| Stop (it still starts on next boot) | `sudo systemctl stop gold-detector` |
-| Stop and do not start on boot | `sudo systemctl disable --now gold-detector` |
-| Print the link again | `cd ~/Gold-Detector && sudo ./deploy/install.sh` |
-| Edit settings, then apply with Restart | `sudo nano /etc/gold-detector.env` |
+Is it running?:
+
+```bash
+sudo systemctl status gold-detector
+```
+
+Live logs (press Ctrl+C to stop watching):
+
+```bash
+sudo journalctl -u gold-detector -f
+```
+
+Restart:
+
+```bash
+sudo systemctl restart gold-detector
+```
+
+Stop (it still starts on next boot):
+
+```bash
+sudo systemctl stop gold-detector
+```
+
+Stop and do not start on boot:
+
+```bash
+sudo systemctl disable --now gold-detector
+```
+
+Print the link again:
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh
+```
+
+Edit settings, then apply with Restart:
+
+```bash
+sudo nano /etc/gold-detector.env
+```
 
 Test reboot survival:
 
