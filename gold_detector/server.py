@@ -77,6 +77,9 @@ async def security(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/") and "cache-control" not in resp.headers:
+        # Revalidate on every load (cheap 304), so updates show without a hard refresh.
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
