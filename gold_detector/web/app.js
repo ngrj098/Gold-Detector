@@ -6,13 +6,13 @@
 "use strict";
 
 const REFRESH_MS = 1000;
-const LS_KEY = "gd.settings.v2"; // bumped so the new defaults apply once
+const LS_KEY = "gd.settings.v3"; // bumped so the new defaults apply once
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 
 const DEFAULTS = {
   // filters
-  asset: "ALL", expiry: "all", type: "both", sort: "pct", min_diff: 0, min_pct: 100, min_price: 0,
+  asset: "ALL", expiry: "all", type: "both", sort: "diff", min_diff: 0, min_pct: 100, min_price: 0,
   // sidebar
   dir: "both", max_age: 15, show_stale: false, hide_calls: false,
   preset: "Documented taker + 18% GST", d_rate: 0.01, d_cap: 3.5, b_rate: 0.03, b_cap: 7, gst: 18,
