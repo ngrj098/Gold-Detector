@@ -327,7 +327,7 @@ const COLS = [
   ["b_bid", "Bybit bid", "c_bbid", "px"], ["b_ask", "Bybit ask", "c_bask", "px"],
   ["buy_on", "Buy on", "c_buy", "txt"], ["diff", "Diff $", "c_diff", "signed"],
   ["pct", "Diff %", "c_pct", "signedpct"], ["net", "Net", "c_net", "signed"],
-  ["risk", "Risk", "c_risk", "risk"], ["size", "Size", "c_size", "size"], ["age", "Age s", "c_age", "age"],
+  ["size", "Size", "c_size", "size"], ["age", "Age s", "c_age", "age"],
 ];
 const RIGHT = new Set(["int", "px", "signed", "signedpct", "size", "age"]);
 
@@ -431,7 +431,7 @@ function syncExpiries(list) {
     sel.textContent = "";
     for (const v of want) {
       const o = document.createElement("option");
-      o.value = v; o.textContent = v === "all" ? "All expiries" : v;
+      o.value = v; o.textContent = v === "all" ? "All expiries" : v.split("-").reverse().join("-"); // DD-MM-YYYY
       sel.appendChild(o);
     }
   }
@@ -440,7 +440,7 @@ function syncExpiries(list) {
 }
 
 async function refreshScan(mySeq) {
-  const d = await getJSON("/api/scan?" + query());
+  const d = await getJSON("api/scan?" + query());
   if (mySeq !== state.seq) return;
   if (d.loading) { setText($("#status"), "Loading instrument catalogs from the exchanges…"); return; }
   const m = d.metrics;
@@ -527,7 +527,7 @@ async function refreshWorksheet(mySeq) {
   };
   // Keep every value inside the server's validated range so no request is rejected (HTTP 422).
   if (id in state.wsTargets) extra.target = Math.min(1e6, Math.max(0, state.wsTargets[id]));
-  const d = await getJSON("/api/worksheet?" + query(extra));
+  const d = await getJSON("api/worksheet?" + query(extra));
   if (mySeq !== state.seq || d.loading) return;
   if (!d.ok) { setChildren($("#ws-msg"), [banner("err", d.error)]); $("#ws-result").hidden = true; return; }
 
@@ -619,7 +619,7 @@ function renderScenario(sc) {
 
 /* ------------------------------------------------------------------ health */
 async function refreshHealth(mySeq) {
-  const d = await getJSON("/api/health?" + query());
+  const d = await getJSON("api/health?" + query());
   if (mySeq !== state.seq || d.loading) return;
   const tbody = $("#health-table tbody");
   while (tbody.children.length > d.feeds.length) tbody.lastChild.remove();
@@ -640,7 +640,7 @@ async function refreshHealth(mySeq) {
 /* ------------------------------------------------------------------ boot */
 async function boot() {
   try {
-    state.meta = await getJSON("/api/meta");
+    state.meta = await getJSON("api/meta");
   } catch (err) {
     setConn("Cannot reach the Gold Detector server (" + err.message + "). Reload the page to retry.");
     return;

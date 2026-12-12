@@ -38,29 +38,81 @@ cd Gold-Detector
 sudo ./deploy/install.sh
 ```
 
-When it finishes it prints the public URL, for example:
+When it finishes it prints the public URL, worked out on the server at install time (never
+hard-coded), for example:
 
 ```
 ============================================================
   Gold Detector is running
 
-  Public URL:  http://203.0.113.10:8000/
-  On server:   http://127.0.0.1:8000/
+  Public URL:  https://203.0.113.10:8000/
+  On server:   https://127.0.0.1:8000/
+  Security:    HTTPS, self-signed certificate. Traffic is encrypted. ...
   ...
 ============================================================
 ```
 
-Open that URL in your browser.
+Open that URL in your browser. **HTTPS is on by default** with a self-signed certificate: all
+traffic is encrypted, but the browser warns once ("Your connection is not private") because no
+public authority signed it. Click **Advanced → Proceed** to continue. For a link with no warning,
+use a private Tailscale link or your own domain (below).
 
 ### Installer options
 
 ```bash
 sudo ./deploy/install.sh --port 8090                    # use another port (if 8000 is taken)
 sudo ./deploy/install.sh --auth trader:MyStrongPass123  # require a login in the browser
+sudo ./deploy/install.sh --domain scanner.example.com --email you@example.com  # trusted HTTPS (Let's Encrypt)
+sudo ./deploy/install.sh --cert /path/fullchain.pem --key /path/privkey.pem    # your own certificate
+sudo ./deploy/install.sh --self-signed                  # back to the default certificate
+sudo ./deploy/install.sh --no-ssl                       # plain HTTP (not recommended)
 sudo ./deploy/install.sh --no-firewall                  # do not touch ufw
 ```
 
-If you change the port, open that port in your provider's firewall instead.
+Options are remembered in `/etc/gold-detector.env`; a plain re-run keeps them. If you change the
+port, open that port in your provider's firewall instead.
+
+### HTTPS options
+
+| Mode | How | Browser warning | Notes |
+|---|---|---|---|
+| Self-signed (default) | `install.sh` | Once per browser | Encrypted. Re-issued automatically if the server's public IP changes or it is within 30 days of expiry. |
+| Private Tailscale link | `tunnel.sh` (below) | None | Hides the server IP, random URL, trusted certificate. |
+| Let's Encrypt | `--domain NAME --email ADDR` | None | Needs a domain whose `A` record points at the server, and **port 80 free and open** for verification and renewal. Renews automatically. |
+| Your own certificate | `--cert FILE --key FILE` | None | Re-run with new files when it expires. |
+
+With a trusted certificate (Let's Encrypt or your own) the app also sends HSTS so browsers stay
+on HTTPS. Certificates live in `/etc/gold-detector/tls/`, readable only by root and the service.
+
+### Private link that hides the server IP (Tailscale Funnel)
+
+`deploy/tunnel.sh` publishes the app through **Tailscale Funnel** (not Cloudflare). You get a link
+like:
+
+```
+https://gd-3fa9c1d2.tail1234.ts.net/q8Zk2vYp0rT6mWbN4xLc9eHs/
+```
+
+- The name resolves to Tailscale's relay servers, so the server's IP address is never shown.
+- The random path (24 characters) is required; any other path returns 404.
+- Trusted HTTPS certificate, no browser warning.
+- The app then listens on `127.0.0.1` only, so its port is closed to the internet.
+
+```bash
+sudo ./deploy/tunnel.sh                    # first run prints a Tailscale login link: sign in (free account)
+sudo ./deploy/tunnel.sh --authkey tskey-…  # same, without the interactive login
+sudo ./deploy/tunnel.sh --new-link         # replace the random part of the link
+sudo ./deploy/tunnel.sh --off              # back to the normal IP:port URL
+```
+
+- **First run:** Tailscale may print a second link to allow Funnel for this machine (one-time, in
+  the Tailscale admin console). Open it, then run the script again.
+- **After it works:** remove the port 8000 rule from your provider's firewall.
+- **Existing Tailscale:** if the server already uses Tailscale (e.g. for another bot), the script
+  keeps its machine name and only adds the Funnel. Funnel uses public port 443 on the Tailscale
+  name only; it does not touch ports on the server's own IP.
+- **Keep the link private:** anyone with the full link can open it. Add a login with
+  `install.sh --auth user:password` for a second layer.
 
 ### What the installer sets up
 
@@ -68,7 +120,8 @@ If you change the port, open that port in your provider's firewall instead.
 |---|---|
 | App code | `/opt/gold-detector/app` |
 | Python environment | `/opt/gold-detector/venv` (FastAPI, uvicorn, requests) |
-| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_BASIC_AUTH`, `GD_LOG_LEVEL`) |
+| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_BASIC_AUTH`, `GD_SSL_*`, `GD_URL_TOKEN`, `GD_HSTS`, `GD_LOG_LEVEL`) |
+| HTTPS certificate | `/etc/gold-detector/tls/cert.pem`, `key.pem` |
 | Service | `/etc/systemd/system/gold-detector.service`, runs as the unprivileged user `gold-detector` |
 
 **Restart and reboot proof:** the service is enabled at boot (`WantedBy=multi-user.target`), waits
@@ -111,6 +164,8 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). A t
   except its own folder, and the whole file system is read-only to it.
 - CPU and memory are capped, so even a flood of requests cannot starve the bot.
 - All web parameters are validated; responses carry strict security headers (CSP, no framing).
+- HTTPS by default (self-signed, Let's Encrypt or your own certificate); optional random secret URL
+  path and private Tailscale link that hides the server IP.
 
 **Most secure way to open it (no port exposed at all):** set `GD_HOST=127.0.0.1` in
 `/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, close port 8000 in your
@@ -121,8 +176,9 @@ ssh -L 8000:127.0.0.1:8000 <user>@<SERVER-PUBLIC-IP>
 # then browse to http://localhost:8000/
 ```
 
-If you keep the port open, allow only your own IP in the provider's firewall and use `--auth`. Plain
-`http://` sends the password unencrypted, so use HTTPS (below) or the SSH tunnel when you can.
+If you keep the port open, allow only your own IP in the provider's firewall and use `--auth`.
+HTTPS is on by default, so the password and data are encrypted in transit. A private Tailscale
+link (`deploy/tunnel.sh`) also hides the server IP and closes the port.
 
 ### Does it store any data?
 
@@ -157,7 +213,7 @@ Test reboot survival:
 sudo reboot
 # reconnect after ~1 minute, then:
 systemctl is-active gold-detector          # -> active
-curl -s http://127.0.0.1:8000/healthz      # -> {"ok":true,...}
+curl -sk https://127.0.0.1:8000/healthz    # -> {"ok":true,...}
 ```
 
 ### Update to the latest version
@@ -174,26 +230,6 @@ sudo ./deploy/install.sh
 cd ~/Gold-Detector
 sudo ./deploy/uninstall.sh
 ```
-
-### Optional: HTTPS with your own domain
-
-If you own a domain, point an `A` record at the server's public IP, open ports 80 and 443 in your
-provider's firewall, and put Caddy in front (it gets a free Let's Encrypt certificate automatically):
-
-```bash
-sudo apt-get install -y caddy   # Ubuntu 24.04; on 22.04 see https://caddyserver.com/docs/install
-```
-
-```bash
-echo 'scanner.example.com {
-    reverse_proxy 127.0.0.1:8000
-}' | sudo tee /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-```
-
-Then set `GD_HOST=127.0.0.1` in `/etc/gold-detector.env`, restart the service, and close port 8000
-in your provider's firewall. Skip this if port 80/443 is already used by another site
-on the same server.
 
 ---
 
@@ -219,7 +255,9 @@ py -3 -m venv .venv
 ```
 
 Environment variables: `GD_HOST` (default `127.0.0.1`), `GD_PORT` (default `8000`),
-`GD_BASIC_AUTH` (`user:password`, optional), `GD_LOG_LEVEL` (default `info`).
+`GD_BASIC_AUTH` (`user:password`, optional), `GD_SSL_CERT` / `GD_SSL_KEY` (PEM files; HTTPS when
+both are set), `GD_URL_TOKEN` (serve only under `/<token>/`, 16+ letters/digits/`-`/`_`),
+`GD_HSTS` (`1` with a trusted certificate), `GD_LOG_LEVEL` (default `info`).
 Run a single process only: the market-data poller lives inside it and is shared by all browsers.
 
 ---
@@ -235,10 +273,12 @@ Run a single process only: the market-data poller lives inside it and is shared 
 - **UI** (`gold_detector/web/`): plain HTML/CSS/JS, no build step. The browser polls once a second
   and patches only the numbers that changed, so the page never reloads, rows keep their place
   and inputs keep focus. Settings are saved in the browser. The settings sidebar starts closed.
-  Phones and tablets always show the desktop layout (fixed 1440 px viewport, pinch to zoom); the
-  narrower layouts only apply to small desktop browser windows.
+  Phones and tablets always show the desktop layout (fixed 1200 px viewport, pinch to zoom); the
+  narrower layouts only apply to small desktop browser windows. Expiry dates show as DD-MM-YYYY.
+  Risk labels are explained in the **Risks & notes** tab (the table has no Risk column).
 - Bybit prices change every second. Delta India serves `/v2/tickers` from a server-side snapshot
-  that refreshes roughly every 10 seconds, so Delta prices move in steps.
+  that refreshes roughly every 10 seconds, so Delta prices move in steps. If a venue briefly omits
+  one side of a quote, the last real bid/ask is kept for up to 5 s so the table does not blink.
 
 | Path | Purpose |
 |---|---|
@@ -249,9 +289,11 @@ Run a single process only: the market-data poller lives inside it and is shared 
 | `gold_detector/adapters/` | Delta India and Bybit REST adapters |
 | `gold_detector/engine/` | Matching, spreads, fees, sizing, scenarios |
 | `deploy/install.sh`, `deploy/uninstall.sh` | Server install / removal |
+| `deploy/tunnel.sh` | Private Tailscale Funnel link that hides the server IP |
 
 ## Column definitions
 
+- **Expiry** = expiry date in IST, DD-MM-YYYY.
 - **Diff $** = sell-venue bid − buy-venue ask, per 1 unit of underlying.
 - **Diff %** = Diff / buy-venue ask × 100.
 - **Net** = Diff − estimated taker fees on both legs (sidebar fee model).

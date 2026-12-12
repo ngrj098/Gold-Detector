@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Fixed desktop-width viewport: phones and tablets always show the desktop layout, zoomed to fit (pinch to zoom). -->
-<meta name="viewport" content="width=1440">
+<!-- Fixed desktop-width viewport (1200 px): phones and tablets always show the desktop layout, zoomed to fit (pinch to zoom). -->
+<meta name="viewport" content="width=1200">
 <meta name="color-scheme" content="dark">
 <title>Options Cross Scanner</title>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=6">
+<link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=7">
 <meta name="theme-color" content="#0b0c0f">
-<link rel="stylesheet" href="/static/app.css?v=6">
+<link rel="stylesheet" href="static/app.css?v=7">
 </head>
 <body>
 <aside id="sidebar" class="sidebar" aria-label="Settings" inert>
@@ -157,7 +157,7 @@
     </div>
     <div class="table-foot">
       <button id="csv" class="btn" type="button" title="Download the rows currently shown, as CSV.">Export CSV</button>
-      <p class="caption">Diff $ = sell-venue bid − buy-venue ask, per 1 unit of underlying. Net = Diff − estimated taker fees. Delta prices are USD, Bybit USDT, and the venues settle at different times (4–8 h apart), so a positive Diff is a calendar/basis spread, not guaranteed arbitrage. Hover any header, card or control for details.</p>
+      <p class="caption">Diff $ = sell-venue bid − buy-venue ask, per 1 unit of underlying. Net = Diff − estimated taker fees. Delta prices are USD, Bybit USDT, and the venues settle at different times (4–8 h apart), so a positive Diff is a calendar/basis spread, not guaranteed arbitrage. Every row carries these risks; see <strong>Risks &amp; notes</strong>. Hover any header, card or control for details.</p>
     </div>
   </section>
 
@@ -254,10 +254,21 @@
       <li>Fees are estimates for a default tier; Net is unknown when an input is missing.</li>
     </ul>
     <p><strong>How the live refresh works.</strong> A background poller on the server fetches each venue's bulk ticker feed for each asset about once a second (6 feeds, in parallel threads). The browser asks the server for the latest snapshot every second and updates only the numbers that changed, so the page never reloads.</p>
+    <p><strong>Risk labels that apply to scanner rows.</strong> The scanner table no longer has a Risk column; these apply to its rows:</p>
+    <ul>
+      <li><strong>Calendar ±N h</strong> (<code>CALENDAR_OFFSET</code>): Delta settlement time minus Bybit settlement time. BTC/ETH pairs are usually +4.0 h and XAUT pairs +8.0 h, so almost every row has it. If the earlier leg is your short and it settles in the money, you pay it in full while the later long can still expire worthless. If the earlier leg is your long, the short is left uncovered until it settles.</li>
+      <li><strong>Exact expiry</strong>: both venues settle at the same instant. Still not risk-free (different indices, currencies and margin).</li>
+      <li><strong>USD/USDT</strong> (<code>CURRENCY_BASIS</code>): Delta India settles in USD (converted to INR at a fixed rate) and Bybit in USDT, so equal prices are not equal money.</li>
+      <li><strong>Short call</strong>: the row sells a call. If the legs desynchronise or one is liquidated, the loss has no upper limit. Use "Hide short-call rows" in the settings to remove them.</li>
+      <li><strong>No size</strong> (<code>SIZE_INCOMPATIBLE</code>): the top-of-book sizes do not fit both venues' order steps, so the Size column is empty.</li>
+      <li><strong>Stale</strong> (<code>STALE</code>): one quote is older than "Max quote age". Hidden unless "Show stale rows" is on.</li>
+      <li><strong>Fee unknown</strong> (<code>FEE_UNVERIFIED</code>): an index price was missing, so Net is empty instead of assuming zero fees.</li>
+    </ul>
+    <p>The Worksheet shows the exact settlement times of both legs and the warnings that apply to the selected pair.</p>
   </section>
 </main>
 
 <div id="tip-pop" class="tip-pop" role="tooltip" hidden></div>
-<script src="/static/app.js?v=6"></script>
+<script src="static/app.js?v=7"></script>
 </body>
 </html>

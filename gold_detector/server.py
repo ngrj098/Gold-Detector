@@ -48,6 +48,7 @@ app = FastAPI(title="Gold Detector", version=__version__, lifespan=lifespan,
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 _AUTH = os.environ.get("GD_BASIC_AUTH", "")
+_HSTS = os.environ.get("GD_HSTS", "0") == "1"  # only with a publicly trusted certificate
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
@@ -75,6 +76,8 @@ async def security(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
+    if _HSTS and request.url.scheme == "https":
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     elif request.url.path.startswith("/static/") and "cache-control" not in resp.headers:
@@ -178,13 +181,58 @@ def favicon():
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
+class SecretPrefix:
+    """Serve the whole app only under /<token>/ (a random, unguessable URL path).
+
+    Every other path returns 404, so scanners that find the host see nothing.
+    /healthz stays open for the installer's local health check.
+    """
+
+    def __init__(self, inner, token: str):
+        self.inner = inner
+        self.prefix = "/" + token
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.inner(scope, receive, send)
+        path = scope.get("path", "")
+        if path == "/healthz":
+            return await self.inner(scope, receive, send)
+        if secrets.compare_digest(path.encode(), self.prefix.encode()):
+            return await self._send(send, 308, b"", [(b"location", (self.prefix + "/").encode())])
+        if path.startswith(self.prefix + "/"):
+            rest = path[len(self.prefix):]
+            scope = dict(scope, path=rest, raw_path=rest.encode())
+            return await self.inner(scope, receive, send)
+        return await self._send(send, 404, b"Not found", [(b"content-type", b"text/plain")])
+
+    @staticmethod
+    async def _send(send, status, body, headers):
+        await send({"type": "http.response.start", "status": status,
+                    "headers": headers + [(b"content-length", str(len(body)).encode()),
+                                          (b"referrer-policy", b"no-referrer")]})
+        await send({"type": "http.response.body", "body": body})
+
+
+def asgi_app():
+    token = os.environ.get("GD_URL_TOKEN", "").strip().strip("/")
+    if token:
+        if not all(c.isalnum() or c in "-_" for c in token) or len(token) < 16:
+            raise SystemExit("GD_URL_TOKEN must be at least 16 letters, digits, '-' or '_'")
+        return SecretPrefix(app, token)
+    return app
+
+
 def main() -> None:
     import uvicorn
 
     host = os.environ.get("GD_HOST", "127.0.0.1")
     port = int(os.environ.get("GD_PORT", "8000"))
-    uvicorn.run(app, host=host, port=port, workers=1, proxy_headers=True,
-                log_level=os.environ.get("GD_LOG_LEVEL", "info"))
+    cert = os.environ.get("GD_SSL_CERT", "").strip()
+    key = os.environ.get("GD_SSL_KEY", "").strip()
+    tls = {"ssl_certfile": cert, "ssl_keyfile": key} if cert and key else {}
+    uvicorn.run(asgi_app(), host=host, port=port, workers=1, proxy_headers=True,
+                log_level=os.environ.get("GD_LOG_LEVEL", "info"), **tls)
 
 
 if __name__ == "__main__":

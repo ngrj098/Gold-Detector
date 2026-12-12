@@ -8,7 +8,7 @@ H = {
         "Changing this reloads the page; quotes for all three assets are polled in the "
         "background anyway, so switching is instant."),
     "expiry": (
-        "Filter by expiry **date in IST**. Contracts are matched when asset, call/put, strike and "
+        "Filter by expiry **date in IST** (DD-MM-YYYY). Contracts are matched when asset, call/put, strike and "
         "IST expiry date are equal. The exact settlement times can still differ: Bybit settles "
         "at 08:00 UTC (13:30 IST); Delta settles BTC/ETH at 12:00 UTC (17:30 IST) and XAUT at "
         "16:00 UTC (21:30 IST)."),
@@ -38,7 +38,7 @@ H = {
         "A row is flagged STALE when the older of its two quotes is older than this many seconds "
         "(measured from the exchange timestamp to now). Stale rows are hidden unless "
         "'Show stale rows' is ticked. Delta's ticker snapshot itself is typically ~3 s old."),
-    "show_stale": "Show STALE rows for diagnosis. They are marked in the Risk column and are not actionable.",
+    "show_stale": "Show rows whose quotes are older than Max quote age, for diagnosis. Their Age s value shows how old they are; they are not actionable.",
     "hide_calls": (
         "Hide rows that would sell a call. If the two legs get out of sync (different settlement "
         "times or indices, one leg liquidated), a short call's loss has no upper limit."),
@@ -73,7 +73,7 @@ H = {
         "poller fetches each venue/asset ticker feed about once a second, shared by all viewers."),
     # ---------------------------------------------------------------- table columns
     "c_asset": "Underlying: BTC, ETH or XAUT.",
-    "c_expiry": "Expiry date in IST. The two venues settle at different times on this date; see Risk.",
+    "c_expiry": "Expiry date in IST (DD-MM-YYYY). The two venues settle at different times on this date; see Risks & notes.",
     "c_strike": "Strike price in USD. Must be identical on both venues to match.",
     "c_cp": "Call or Put.",
     "c_dbid": "Best bid on Delta Exchange India, USD per 1 unit of underlying (Delta contracts are 0.001 BTC, 0.01 ETH, 0.001 XAUT).",

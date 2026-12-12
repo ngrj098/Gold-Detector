@@ -60,7 +60,7 @@ def fee_rules(d_rate: float, d_cap: float, b_rate: float, b_cap: float, gst: flo
 
 def fmt_ts(ms: int) -> dict:
     utc = datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
-    return {"utc": f"{utc:%Y-%m-%d %H:%M} UTC", "ist": f"{utc.astimezone(IST):%Y-%m-%d %H:%M} IST",
+    return {"utc": f"{utc:%d-%m-%Y %H:%M} UTC", "ist": f"{utc.astimezone(IST):%d-%m-%Y %H:%M} IST",
             "countdown": countdown(ms)}
 
 
@@ -122,7 +122,7 @@ def row(c: Candidate) -> dict:
     dqt, bqt = (c.long_q, c.short_q) if c.direction == DIR_DELTA_LONG else (c.short_q, c.long_q)
     risk = risk_text(c)
     return {
-        "id": c.opportunity_id, "asset": c.pair.asset, "expiry": c.pair.expiry_date_ist.isoformat(),
+        "id": c.opportunity_id, "asset": c.pair.asset, "expiry": c.pair.expiry_date_ist.strftime("%d-%m-%Y"),
         "strike": f(c.pair.strike), "cp": "Call" if c.pair.option_type == CALL else "Put",
         "d_bid": f(dqt.bid), "d_ask": f(dqt.ask), "b_bid": f(bqt.bid), "b_ask": f(bqt.ask),
         "buy_on": "Delta" if c.direction == DIR_DELTA_LONG else "Bybit",
@@ -189,7 +189,7 @@ def scan_payload(snap: Snapshot, p: ScanParams) -> dict:
 # ---------------------------------------------------------------- worksheet
 def ws_label(pair: Pair, direction: str) -> str:
     buy = "Delta" if direction == DIR_DELTA_LONG else "Bybit"
-    return (f"{pair.asset} {pair.expiry_date_ist} {pair.strike:,} "
+    return (f"{pair.asset} {pair.expiry_date_ist:%d-%m-%Y} {pair.strike:,} "
             f"{'C' if pair.option_type == CALL else 'P'} · buy {buy}")
 
 
