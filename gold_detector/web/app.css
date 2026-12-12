@@ -198,55 +198,36 @@ input[type=radio], input[type=checkbox] { accent-color: var(--primary); width: 1
   color: var(--text); font-size: .84rem; line-height: 1.45; pointer-events: none; }
 
 /* ---------------------------------------------------------------- responsive */
-/* Tablet (641-1100 px) and phone (<=640 px) keep the desktop layout: same header, filter
-   grid, tabs, card row, status line and table, just reflowed and scaled for the screen. */
 @media (max-width: 1100px) {
   .container { padding: 1rem 1.2rem 2rem; }
-  .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 .8rem; }
-  .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
-  .cards.cards4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .card { padding: .55rem .7rem; }
-  .card-value { font-size: 1.25rem; }
-  .card-label { font-size: .74rem; }
-  /* Tabs stay on one line and scroll sideways instead of wrapping. */
-  .tabs { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: none; white-space: nowrap; }
-  /* Wide tables scroll sideways with the Asset column pinned. */
-  .table-wrap { max-height: calc(100dvh - 11rem); -webkit-overflow-scrolling: touch; }
-  #grid th:first-child, #grid td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg2); }
-  #grid thead th:first-child { z-index: 3; }
-  .ws-exp { gap: .8rem; }
+  .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cards.cards4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   body { font-size: 14px; }
-  .container { padding: .7rem max(.7rem, env(safe-area-inset-right)) 1.5rem max(.7rem, env(safe-area-inset-left)); }
+  .container { padding: .7rem .7rem 1.5rem; }
   .topbar { gap: .35rem; margin-left: -.3rem; min-height: 2.3rem; }
-  .sb-open, .theme-toggle { width: 2.2rem; height: 2.2rem; }
+  .sb-open { width: 2.2rem; height: 2.2rem; }
   .title { font-size: 1.2rem; }
-  .sub { font-size: .8rem; margin-bottom: .8rem; }
+  .sub { font-size: .8rem; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .7rem; }
-  .filters .field { margin-bottom: .7rem; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
-  .cards.cards4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards, .cards.cards4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .card { padding: .45rem .6rem; }
   .card-value { font-size: 1.15rem; }
   .card-label { font-size: .72rem; }
   .status { font-size: .75rem; }
   .status .item { margin-right: .7rem; }
-  .table-wrap { max-height: calc(100dvh - 9rem); }
+  .table-wrap { max-height: 65vh; }
   .grid { font-size: .85rem; }
   .grid th, .grid td { padding: .45rem .55rem; }
   .ws-exp { grid-template-columns: 1fr; gap: .5rem; }
-  .ws-inputs > .field { min-width: 0; width: 100%; }
   .table-foot { flex-direction: column; gap: .3rem; }
   .tab { padding: .45rem .8rem; }
-  select, input[type=number], input[type=text], .num, .btn { height: 2.75rem; } /* finger-sized */
-  select, input { font-size: 16px; } /* stops iOS zooming into inputs */
 }
 @media (max-width: 380px) {
-  .filters { grid-template-columns: 1fr; }
+  .filters, .cards, .cards.cards4 { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
 

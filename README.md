@@ -483,9 +483,8 @@ Run a single process only: the market-data poller lives inside it and is shared 
   and inputs keep focus. Settings are saved in the browser. The settings sidebar starts closed.
   Dark mode is the default; the sun/moon button at the top right switches to light mode (also on
   the login page), remembered per browser.
-  Phones and tablets get the same layout as desktop, reflowed for the screen: tablets show the
-  filters in 4 columns and all 5 cards in one row; phones show 2 columns and 2 cards per row. Tabs
-  scroll sideways, and the table scrolls sideways with the Asset column pinned. Expiry dates show as DD-MM-YYYY.
+  Phones and tablets always use a fixed 1024 px layout scaled to fit the screen (filters 4 per row,
+  cards 3 per row, the full table; pinch to zoom). Desktop browsers are not affected. Expiry dates show as DD-MM-YYYY.
   Risk labels are explained in the **Risks & notes** tab (the table has no Risk column).
 - Bybit prices change every second. Delta India serves `/v2/tickers` from a server-side snapshot
   that refreshes roughly every 10 seconds, so Delta prices move in steps. If a venue briefly omits
