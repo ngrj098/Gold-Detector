@@ -9,27 +9,24 @@ It is not an arbitrage detector. The venues settle at different times (Bybit 08:
 row carries those risk flags.
 
 **Server region matters.** Bybit blocks some regions, including the United States (HTTP 403).
-Run it on a server in a region both exchanges serve, for example **AWS ap-south-1 (Mumbai)**.
+Run it on a server in a region both exchanges serve, for example India.
 
 ---
 
-## Install on AWS EC2 (Ubuntu, Mumbai region)
+## Install on a Linux server (any provider)
 
-Requirements: Ubuntu 22.04 or 24.04 (Python 3.10+), a user with `sudo`, outbound internet.
+Requirements: Ubuntu 22.04 or 24.04 (or Debian 12) with Python 3.10+, a user with `sudo`,
+outbound internet. Any cloud or VPS provider works.
 
-### 1. Open the port in the EC2 security group
+### 1. Open the port
 
-AWS console → **EC2** → **Instances** → your instance → **Security** tab → security group →
-**Edit inbound rules** → **Add rule**:
-
-| Type | Port | Source |
-|---|---|---|
-| Custom TCP | `8000` | **My IP** (only you) or `0.0.0.0/0` (anyone) |
+Allow inbound **TCP port `8000`** to the server in your provider's firewall (often called a
+security group, firewall rule or network ACL). Limit the source to your own IP if you can.
 
 ### 2. Connect to the server
 
 ```bash
-ssh -i ~/path/to/your-key.pem ubuntu@<EC2-PUBLIC-IP>
+ssh <user>@<SERVER-PUBLIC-IP>
 ```
 
 ### 3. Install
@@ -47,9 +44,8 @@ When it finishes it prints the public URL, for example:
 ============================================================
   Gold Detector is running
 
-  Public URL:  http://13.233.x.x:8000/
+  Public URL:  http://203.0.113.10:8000/
   On server:   http://127.0.0.1:8000/
-  AWS region:  ap-south-1
   ...
 ============================================================
 ```
@@ -64,7 +60,7 @@ sudo ./deploy/install.sh --auth trader:MyStrongPass123  # require a login in the
 sudo ./deploy/install.sh --no-firewall                  # do not touch ufw
 ```
 
-If you change the port, change the security-group rule to the same port.
+If you change the port, open that port in your provider's firewall instead.
 
 ### What the installer sets up
 
@@ -82,14 +78,14 @@ recover on their own after exchange errors (exponential backoff up to 30 s).
 
 ### Resource use (safe next to a trading bot)
 
-Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). An m6a.large
-(2 vCPU AMD EPYC, 8 GiB RAM) is roughly 3× faster per core, so expect lower CPU there.
+Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). A typical modern
+2 vCPU cloud server is roughly 3× faster per core, so expect lower CPU there.
 
 | State | CPU (test machine) | RAM | Network |
 |---|---|---|---|
 | No browser open (idle after 90 s) | ~1% of one core | ~80 MB | none |
-| 1 browser tab open | ~38% of one core (est. 10–15% of one m6a vCPU) | ~80 MB | ~0.5 MB/s in from the exchanges, ~9 KB/s out per tab |
-| 3 browser tabs open | ~57% of one core (est. 15–20% of one m6a vCPU) | ~81 MB | exchange traffic is shared; +9 KB/s out per tab |
+| 1 browser tab open | ~38% of one core (est. 10–15% of a modern vCPU) | ~80 MB | ~0.5 MB/s in from the exchanges, ~9 KB/s out per tab |
+| 3 browser tabs open | ~57% of one core (est. 15–20% of a modern vCPU) | ~81 MB | exchange traffic is shared; +9 KB/s out per tab |
 
 - **Polling stops when nobody is looking.** A hidden or background browser tab does not poll, and
   the server's exchange polling pauses 90 s after the last request.
@@ -103,7 +99,8 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). An 
     5 minutes (≈14%), plus about 900 more while a Worksheet is open. A bot using API keys is
     counted against its user ID, not this budget; any public (unauthenticated) calls the bot makes
     from the same IP do share it.
-- AWS does not charge for data coming into EC2. Data sent to your browser is small (gzip).
+- Data sent to your browser is small (gzip). Inbound traffic from the exchanges is about
+  0.5 MB/s while a tab is open; check whether your provider bills inbound traffic.
 
 ### Security next to other programs (e.g. a trading bot)
 
@@ -116,15 +113,15 @@ Measured with `/proc` on a slow test machine (Intel Celeron N3350, 2 cores). An 
 - All web parameters are validated; responses carry strict security headers (CSP, no framing).
 
 **Most secure way to open it (no port exposed at all):** set `GD_HOST=127.0.0.1` in
-`/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, remove the port-8000 rule from
-the security group, and open it through an SSH tunnel from your own computer:
+`/etc/gold-detector.env`, run `sudo systemctl restart gold-detector`, close port 8000 in your
+provider's firewall, and open it through an SSH tunnel from your own computer:
 
 ```bash
-ssh -i ~/path/to/your-key.pem -L 8000:127.0.0.1:8000 ubuntu@<EC2-PUBLIC-IP>
+ssh -L 8000:127.0.0.1:8000 <user>@<SERVER-PUBLIC-IP>
 # then browse to http://localhost:8000/
 ```
 
-If you keep the port open, limit the security-group rule to **My IP** and use `--auth`. Plain
+If you keep the port open, allow only your own IP in the provider's firewall and use `--auth`. Plain
 `http://` sends the password unencrypted, so use HTTPS (below) or the SSH tunnel when you can.
 
 ### Does it store any data?
@@ -180,8 +177,8 @@ sudo ./deploy/uninstall.sh
 
 ### Optional: HTTPS with your own domain
 
-If you own a domain, point an `A` record at the EC2 public IP, open ports 80 and 443 in the
-security group, and put Caddy in front (it gets a free Let's Encrypt certificate automatically):
+If you own a domain, point an `A` record at the server's public IP, open ports 80 and 443 in your
+provider's firewall, and put Caddy in front (it gets a free Let's Encrypt certificate automatically):
 
 ```bash
 sudo apt-get install -y caddy   # Ubuntu 24.04; on 22.04 see https://caddyserver.com/docs/install
@@ -194,8 +191,8 @@ echo 'scanner.example.com {
 sudo systemctl reload caddy
 ```
 
-Then set `GD_HOST=127.0.0.1` in `/etc/gold-detector.env`, restart the service, and remove the
-port-8000 rule from the security group. Skip this if port 80/443 is already used by another site
+Then set `GD_HOST=127.0.0.1` in `/etc/gold-detector.env`, restart the service, and close port 8000
+in your provider's firewall. Skip this if port 80/443 is already used by another site
 on the same server.
 
 ---
@@ -249,7 +246,7 @@ Run a single process only: the market-data poller lives inside it and is shared 
 | `gold_detector/poller.py` | Background polling threads |
 | `gold_detector/adapters/` | Delta India and Bybit REST adapters |
 | `gold_detector/engine/` | Matching, spreads, fees, sizing, scenarios |
-| `deploy/install.sh`, `deploy/uninstall.sh` | EC2 install / removal |
+| `deploy/install.sh`, `deploy/uninstall.sh` | Server install / removal |
 
 ## Column definitions
 

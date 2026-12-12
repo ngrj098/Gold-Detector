@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gold Detector installer for Ubuntu/Debian (tested target: AWS EC2, ap-south-1 Mumbai).
+# Gold Detector installer for Ubuntu/Debian servers (any cloud or VPS provider).
 #
 #   sudo ./deploy/install.sh [--port 8000] [--auth user:password] [--no-firewall]
 #
@@ -194,6 +194,7 @@ if [[ $ok -ne 1 ]]; then
 fi
 
 # ---------------------------------------------------------------- public URL
+# Cloud metadata (works on AWS; harmlessly times out elsewhere), then a public IP lookup.
 TOKEN="$(curl -fsS -m 2 -X PUT "http://169.254.169.254/latest/api/token" \
   -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null || true)"
 PUBLIC_IP=""
@@ -215,12 +216,12 @@ echo -e "\033[1;32m  Gold Detector is running\033[0m"
 echo
 echo -e "  Public URL:  \033[1;36mhttp://${PUBLIC_IP}:${PORT}/\033[0m"
 echo    "  On server:   http://127.0.0.1:${PORT}/"
-[[ -n "${REGION:-}" ]] && echo "  AWS region:  ${REGION}"
+[[ -n "${REGION:-}" ]] && echo "  Region:      ${REGION}"
 echo    "  Access:      ${LOGIN_NOTE}"
 echo
 echo    "  Starts on boot and restarts automatically if it crashes."
-echo    "  If the URL does not load: EC2 console -> Security Groups -> Inbound rules ->"
-echo    "  add 'Custom TCP, port ${PORT}, source My IP (or 0.0.0.0/0)'."
+echo    "  If the URL does not load: allow inbound TCP port ${PORT} in your server"
+echo    "  provider's firewall / security group (source: your IP, or anyone)."
 echo
 echo    "  Status:   sudo systemctl status ${APP_NAME}"
 echo    "  Logs:     sudo journalctl -u ${APP_NAME} -f"
