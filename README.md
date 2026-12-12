@@ -171,6 +171,37 @@ shell history):
 cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
 ```
 
+#### See the current username and password
+
+If you forget which login you set, run this on the server:
+
+```bash
+sudo bash -c 'v=$(sed -n "s/^GD_AUTH_B64=//p" /etc/gold-detector.env); if [ -n "$v" ]; then echo "$v" | base64 -d; else sed -n "s/^GD_BASIC_AUTH=//p" /etc/gold-detector.env; fi; echo'
+```
+
+What it does, step by step:
+
+1. `sudo bash -c '…'` runs it as root, because only root can read `/etc/gold-detector.env`.
+2. `sed -n "s/^GD_AUTH_B64=//p"` takes the saved login line (the installer stores it as
+   `GD_AUTH_B64=<base64 text>`).
+3. `base64 -d` turns that text back into `username:password`.
+4. If there is no `GD_AUTH_B64` line, it prints an old-style `GD_BASIC_AUTH=` value instead (from
+   versions before the login page; the next `install.sh` run converts it automatically).
+5. The final `echo` adds a line break so your prompt starts on a new line.
+
+Example output:
+
+```
+trader:MyRealPassword123
+```
+
+The part before the first `:` is the **username** (`trader`) and everything after it is the
+**password** (`MyRealPassword123`). If it prints only an empty line, no login is set and the
+dashboard opens without a password.
+
+This shows the password on screen, so run it only when nobody is looking. To pick a new one
+instead, run `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth`.
+
 The login is stored base64-encoded in `/etc/gold-detector.env` (readable only by root). A plain
 re-run of `install.sh` keeps it.
 
