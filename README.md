@@ -235,6 +235,8 @@ Run a single process only: the market-data poller lives inside it and is shared 
 - **UI** (`gold_detector/web/`): plain HTML/CSS/JS, no build step. The browser polls once a second
   and patches only the numbers that changed, so the page never reloads, rows keep their place
   and inputs keep focus. Settings are saved in the browser. The settings sidebar starts closed.
+  Phones and tablets always show the desktop layout (fixed 1440 px viewport, pinch to zoom); the
+  narrower layouts only apply to small desktop browser windows.
 - Bybit prices change every second. Delta India serves `/v2/tickers` from a server-side snapshot
   that refreshes roughly every 10 seconds, so Delta prices move in steps.
 
