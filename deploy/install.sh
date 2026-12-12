@@ -85,12 +85,9 @@ info "Using $(python3 --version)"
 TOKEN="$(curl -fsS -m 2 -X PUT "http://169.254.169.254/latest/api/token" \
   -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null || true)"
 PUBLIC_IP=""
-REGION=""
 if [[ -n "$TOKEN" ]]; then
   PUBLIC_IP="$(curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $TOKEN" \
     "http://169.254.169.254/latest/meta-data/public-ipv4" 2>/dev/null || true)"
-  REGION="$(curl -fsS -m 2 -H "X-aws-ec2-metadata-token: $TOKEN" \
-    "http://169.254.169.254/latest/meta-data/placement/region" 2>/dev/null || true)"
 fi
 [[ -n "$PUBLIC_IP" ]] || PUBLIC_IP="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)"
 [[ "$PUBLIC_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || PUBLIC_IP=""
@@ -366,7 +363,6 @@ echo -e "\033[1;32m  Gold Detector is running\033[0m"
 echo
 echo -e "  Public URL:  \033[1;36m${PUBLIC_URL}\033[0m"
 echo    "  On server:   ${SCHEME}://127.0.0.1:${PORT}${URL_PATH}"
-if [[ -n "${REGION:-}" ]]; then echo "  Region:      ${REGION}"; fi
 echo    "  Security:    ${TLS_NOTE}"
 echo    "  Access:      ${LOGIN_NOTE}"
 echo

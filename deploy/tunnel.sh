@@ -35,6 +35,9 @@ while [[ $# -gt 0 ]]; do
 done
 [[ $EUID -eq 0 ]] || die "run with sudo:  sudo ./deploy/tunnel.sh"
 [[ -f "$ENV_FILE" ]] || die "Gold Detector is not installed yet. Run: sudo ./deploy/install.sh"
+if [[ -n "$AUTHKEY" && ! "$AUTHKEY" =~ ^tskey-[A-Za-z0-9_-]{10,}$ ]]; then
+  die "--authkey must be a real Tailscale auth key (tskey-…). Leave it out to sign in through the browser."
+fi
 
 set_env() {
   local esc
@@ -115,6 +118,12 @@ fi
 DNS_NAME="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 [[ -n "$DNS_NAME" ]] || die "could not read this machine's Tailscale name (tailscale status)"
 
+# Check the app answers on the secret path (local hop that Funnel uses).
+LOCAL="${TARGET/https+insecure:/https:}"
+code="$(curl -sk -o /dev/null -w '%{http_code}' "${LOCAL}/${TOKEN}/" || true)"
+[[ "$code" == "200" ]] || die "the app did not answer on its private path (HTTP ${code}). Check: sudo journalctl -u ${APP_NAME} -n 50"
+systemctl is-enabled --quiet tailscaled || systemctl enable tailscaled >/dev/null 2>&1 || true
+
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw delete allow "${PORT}/tcp" >/dev/null 2>&1 || true
 fi
@@ -130,5 +139,8 @@ echo    "  * Anyone with the full link can open it; keep it private."
 echo    "    New link:  sudo ./deploy/tunnel.sh --new-link    Add a login:  --auth on install.sh"
 echo    "  * Port ${PORT} now listens on 127.0.0.1 only. Also remove the port ${PORT}"
 echo    "    rule from your provider's firewall."
+echo    "  * Survives app restarts and server reboots: same link, nothing to re-run."
+echo    "    In https://login.tailscale.com/admin/machines open '${DNS_NAME%%.*}' -> '...' ->"
+echo    "    'Disable key expiry', otherwise Tailscale asks you to sign in again after ~180 days."
 echo    "  * Turn off:  sudo ./deploy/tunnel.sh --off"
 echo -e "\033[1;32m============================================================\033[0m"

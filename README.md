@@ -15,104 +15,146 @@ Run it on a server in a region both exchanges serve, for example India.
 
 ## Install on a Linux server (any provider)
 
-Requirements: Ubuntu 22.04 or 24.04 (or Debian 12) with Python 3.10+, a user with `sudo`,
-outbound internet. Any cloud or VPS provider works.
+> **Run one command at a time.** Copy a single grey box, paste it into the server terminal,
+> press Enter, and wait for it to finish before the next box. Do not paste several boxes at once.
 
-### 1. Open the port
+Requirements: Ubuntu 22.04 / 24.04 or Debian 12, a user with `sudo`, outbound internet.
 
-Allow inbound **TCP port `8000`** to the server in your provider's firewall (often called a
-security group, firewall rule or network ACL). Limit the source to your own IP if you can.
+### Step 1: Connect to the server
 
-### 2. Connect to the server
+On your own computer (replace the key file, user and IP with yours):
 
 ```bash
-ssh <user>@<SERVER-PUBLIC-IP>
+ssh -i ~/your-key.pem ubuntu@<SERVER-PUBLIC-IP>
 ```
 
-### 3. Install
+### Step 2: Download Gold Detector
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/ngrj098/Gold-Detector.git
-cd Gold-Detector
-sudo ./deploy/install.sh
 ```
 
-When it finishes it prints the public URL, worked out on the server at install time (never
-hard-coded), for example:
+```bash
+cd ~ && git clone https://github.com/ngrj098/Gold-Detector.git
+```
+
+If it says the folder already exists, it is already downloaded; continue with Step 3.
+
+### Step 3: Install
+
+```bash
+cd ~/Gold-Detector && sudo ./deploy/install.sh
+```
+
+It takes 1–3 minutes and ends with a box like this:
 
 ```
-============================================================
   Gold Detector is running
-
   Public URL:  https://203.0.113.10:8000/
-  On server:   https://127.0.0.1:8000/
-  Security:    HTTPS, self-signed certificate. Traffic is encrypted. ...
-  ...
-============================================================
 ```
 
-Open that URL in your browser. **HTTPS is on by default** with a self-signed certificate: all
-traffic is encrypted, but the browser warns once ("Your connection is not private") because no
-public authority signed it. Click **Advanced → Proceed** to continue. For a link with no warning,
-use a private Tailscale link or your own domain (below).
+The address is your server's real public IP, detected during install (never hard-coded).
 
-### Installer options
+### Step 4: Choose how to open it (pick ONE)
+
+#### Option A: IP link (simplest)
+
+1. In your provider's firewall (AWS: *security group*; others: *firewall rules*), allow
+   **inbound TCP port 8000**. Set the source to your own IP if possible.
+2. Open the **Public URL** from Step 3, for example `https://203.0.113.10:8000/`.
+3. The browser says "Your connection is not private". This is expected: the traffic is
+   encrypted, but the certificate is self-made. Click **Advanced → Proceed** (once per browser).
+
+#### Option B: Private link that hides the server IP (Tailscale)
+
+You get a link like `https://gd-3fa9c1d2.tail1234.ts.net/q8Zk2vYp0rT6mWbN4xLc9eHs/` with a
+trusted certificate (no browser warning) and the server IP hidden. You need a free Tailscale
+account (sign in with Google, Microsoft or GitHub).
+
+1. Run this **one** command:
+
+   ```bash
+   cd ~/Gold-Detector && sudo ./deploy/tunnel.sh
+   ```
+
+2. If it prints **"To authenticate, visit: https://login.tailscale.com/…"**, open that link in
+   your browser and sign in. The script continues by itself.
+3. If it prints **"Funnel is not enabled on your tailnet. To enable, visit: …"**, open that link
+   and click **Enable**. The script continues by itself.
+4. At the end it prints **URL: https://….ts.net/<random>/**. Open that exact link, including
+   the random part and the final `/`. The page may take up to a minute the first time while
+   Tailscale issues the certificate.
+5. Remove the port 8000 rule from your provider's firewall (it is no longer used).
+6. In the [Tailscale admin console → Machines](https://login.tailscale.com/admin/machines), open
+   the `gd-…` machine → **⋯** → **Disable key expiry**. Without this, Tailscale asks you to sign
+   in again after about 180 days and the link stops until you do.
+
+**Restarts and reboots:** the private link survives both, with the same address and nothing to
+re-run. Tailscale (`tailscaled`) starts at boot and remembers the Funnel setting, and Gold Detector
+starts at boot with the same random path from `/etc/gold-detector.env`. The link only changes if
+you run `tunnel.sh --new-link`, and stops if you run `tunnel.sh --off`, sign the machine out of
+Tailscale, or its key expires (step 6).
+
+Run `tunnel.sh` again any time to print the same link. Other tunnel commands (run only if needed):
+
+| Goal | Command |
+|---|---|
+| Show the link again | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh` |
+| Make a new random link (old one stops working) | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --new-link` |
+| Turn the private link off, back to Option A | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --off` |
+| Sign in with a Tailscale auth key instead of the browser | `cd ~/Gold-Detector && sudo ./deploy/tunnel.sh --authkey <your-tskey>` |
+
+If the server already uses Tailscale (e.g. for another bot), the script keeps its machine name and
+only adds the link. Anyone with the full link can open it; keep it private.
+
+### Step 5 (optional): Add a login
 
 ```bash
-sudo ./deploy/install.sh --port 8090                    # use another port (if 8000 is taken)
-sudo ./deploy/install.sh --auth trader:MyStrongPass123  # require a login in the browser
-sudo ./deploy/install.sh --domain scanner.example.com --email you@example.com  # trusted HTTPS (Let's Encrypt)
-sudo ./deploy/install.sh --cert /path/fullchain.pem --key /path/privkey.pem    # your own certificate
-sudo ./deploy/install.sh --self-signed                  # back to the default certificate
-sudo ./deploy/install.sh --no-ssl                       # plain HTTP (not recommended)
-sudo ./deploy/install.sh --no-firewall                  # do not touch ufw
+cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
 ```
 
-Options are remembered in `/etc/gold-detector.env`; a plain re-run keeps them. If you change the
-port, open that port in your provider's firewall instead.
+The browser then asks for that user name and password. The setting is remembered.
 
-### HTTPS options
+### Other install options (run only if you need one)
 
-| Mode | How | Browser warning | Notes |
-|---|---|---|---|
-| Self-signed (default) | `install.sh` | Once per browser | Encrypted. Re-issued automatically if the server's public IP changes or it is within 30 days of expiry. |
-| Private Tailscale link | `tunnel.sh` (below) | None | Hides the server IP, random URL, trusted certificate. |
-| Let's Encrypt | `--domain NAME --email ADDR` | None | Needs a domain whose `A` record points at the server, and **port 80 free and open** for verification and renewal. Renews automatically. |
-| Your own certificate | `--cert FILE --key FILE` | None | Re-run with new files when it expires. |
+Each option is remembered in `/etc/gold-detector.env`; a plain re-run of `install.sh` keeps it.
 
-With a trusted certificate (Let's Encrypt or your own) the app also sends HSTS so browsers stay
-on HTTPS. Certificates live in `/etc/gold-detector/tls/`, readable only by root and the service.
+| Goal | Command |
+|---|---|
+| Use another port (8000 is taken) | `sudo ./deploy/install.sh --port 8090` |
+| Trusted HTTPS with your own domain (Let's Encrypt) | `sudo ./deploy/install.sh --domain scanner.example.com --email you@example.com` |
+| Use a certificate you already have | `sudo ./deploy/install.sh --cert /path/fullchain.pem --key /path/privkey.pem` |
+| Back to the default self-signed certificate | `sudo ./deploy/install.sh --self-signed` |
+| Plain HTTP, no encryption (not recommended) | `sudo ./deploy/install.sh --no-ssl` |
+| Do not change ufw | `sudo ./deploy/install.sh --no-firewall` |
 
-### Private link that hides the server IP (Tailscale Funnel)
+Run these from `~/Gold-Detector`. If you change the port, open that port in your provider's
+firewall instead of 8000. Let's Encrypt needs a domain whose `A` record points at the server and
+port 80 free and open; if port 80 is used by another site, use Option B instead.
 
-`deploy/tunnel.sh` publishes the app through **Tailscale Funnel** (not Cloudflare). You get a link
-like:
+### Troubleshooting
 
-```
-https://gd-3fa9c1d2.tail1234.ts.net/q8Zk2vYp0rT6mWbN4xLc9eHs/
-```
+| Problem | Fix |
+|---|---|
+| IP link does not load at all | Allow inbound TCP 8000 in the provider's firewall. Check `sudo systemctl status gold-detector` shows `active (running)`. |
+| "Your connection is not private" | Expected with Option A. Click Advanced → Proceed, or use Option B. |
+| Private link shows "Not found" | The random part or the final `/` is missing. Run `sudo ./deploy/tunnel.sh` to print the full link. |
+| Private link does not load | Run `tailscale funnel status`; it must list your `….ts.net` name. If not, run `sudo ./deploy/tunnel.sh` again. |
+| IP link stopped working after `tunnel.sh` | Normal: the private link closes the port. Use the private link, or run `sudo ./deploy/tunnel.sh --off`. |
+| Bybit dots are red, "HTTP 403" | The server's region is blocked by Bybit; use a server in another region (e.g. India). |
+| Anything else | `sudo journalctl -u gold-detector -n 50 --no-pager` shows the last log lines. |
 
-- The name resolves to Tailscale's relay servers, so the server's IP address is never shown.
-- The random path (24 characters) is required; any other path returns 404.
-- Trusted HTTPS certificate, no browser warning.
-- The app then listens on `127.0.0.1` only, so its port is closed to the internet.
+### HTTPS details
 
-```bash
-sudo ./deploy/tunnel.sh                    # first run prints a Tailscale login link: sign in (free account)
-sudo ./deploy/tunnel.sh --authkey tskey-…  # same, without the interactive login
-sudo ./deploy/tunnel.sh --new-link         # replace the random part of the link
-sudo ./deploy/tunnel.sh --off              # back to the normal IP:port URL
-```
+| Mode | Browser warning | Notes |
+|---|---|---|
+| Self-signed (default) | Once per browser | Encrypted. Re-issued automatically when the public IP changes or within 30 days of expiry. |
+| Private Tailscale link | None | Hides the server IP; random URL; certificate from Tailscale. |
+| Let's Encrypt (`--domain`) | None | Renews automatically. |
+| Your own certificate (`--cert`/`--key`) | None | Re-run with new files when it expires. |
 
-- **First run:** Tailscale may print a second link to allow Funnel for this machine (one-time, in
-  the Tailscale admin console). Open it, then run the script again.
-- **After it works:** remove the port 8000 rule from your provider's firewall.
-- **Existing Tailscale:** if the server already uses Tailscale (e.g. for another bot), the script
-  keeps its machine name and only adds the Funnel. Funnel uses public port 443 on the Tailscale
-  name only; it does not touch ports on the server's own IP.
-- **Keep the link private:** anyone with the full link can open it. Add a login with
-  `install.sh --auth user:password` for a second layer.
+With a trusted certificate (Let's Encrypt or your own) the app also sends HSTS. Certificates live in
+`/etc/gold-detector/tls/`, readable only by root and the service.
 
 ### What the installer sets up
 
@@ -198,75 +240,96 @@ sudo journalctl --vacuum-size=500M             # optional: shrink the whole jour
 
 ### Everyday commands
 
-```bash
-sudo systemctl status gold-detector        # is it running?
-sudo journalctl -u gold-detector -f        # live logs
-sudo systemctl restart gold-detector       # restart
-sudo systemctl stop gold-detector          # stop (it still starts on next boot)
-sudo systemctl disable --now gold-detector # stop and do not start on boot
-sudo nano /etc/gold-detector.env && sudo systemctl restart gold-detector   # change settings
-```
+Each command is separate; run only the one you need.
+
+| Goal | Command |
+|---|---|
+| Is it running? | `sudo systemctl status gold-detector` |
+| Live logs (press Ctrl+C to stop watching) | `sudo journalctl -u gold-detector -f` |
+| Restart | `sudo systemctl restart gold-detector` |
+| Stop (it still starts on next boot) | `sudo systemctl stop gold-detector` |
+| Stop and do not start on boot | `sudo systemctl disable --now gold-detector` |
+| Print the link again | `cd ~/Gold-Detector && sudo ./deploy/install.sh` |
+| Edit settings, then apply with Restart | `sudo nano /etc/gold-detector.env` |
 
 Test reboot survival:
 
 ```bash
 sudo reboot
-# reconnect after ~1 minute, then:
-systemctl is-active gold-detector          # -> active
-curl -sk https://127.0.0.1:8000/healthz    # -> {"ok":true,...}
 ```
+
+Reconnect after about 1 minute, then run these one at a time:
+
+```bash
+systemctl is-active gold-detector
+```
+
+```bash
+curl -sk https://127.0.0.1:8000/healthz
+```
+
+```bash
+tailscale funnel status
+```
+
+Expected: `active`, then `{"ok":true,...}`, then (only if you use the private link) your
+`https://….ts.net` name. Open your usual link in the browser; it is unchanged.
 
 ### Update to the latest version
 
 ```bash
-cd ~/Gold-Detector
-git pull
-sudo ./deploy/install.sh
+cd ~/Gold-Detector && git pull && sudo ./deploy/install.sh
 ```
+
+Your settings, certificate and private link are kept.
 
 ### Uninstall
 
-Remove Gold Detector (service, app, settings, its certificates, Funnel config, service user):
+**Normal uninstall** (service, app, settings, certificates, private-link setting, service user).
+It asks for confirmation:
 
 ```bash
-cd ~/Gold-Detector
-sudo ./deploy/uninstall.sh
+cd ~/Gold-Detector && sudo ./deploy/uninstall.sh
 ```
 
-**Complete removal**, including the downloaded repository and the optional extras. Only run the
-lines for things you installed and that nothing else on the server uses (e.g. skip Tailscale if
-another bot uses it):
+**Complete removal.** After the normal uninstall, run only the boxes that apply to you, one at a
+time.
+
+Close the firewall port (if ufw is active), then also delete the port 8000 rule in your provider's
+firewall:
 
 ```bash
-# 1. Gold Detector itself (asks for confirmation)
-cd ~/Gold-Detector && sudo ./deploy/uninstall.sh
-
-# 2. Manual fallback if the repository is already gone
-sudo systemctl disable --now gold-detector
-sudo rm -f /etc/systemd/system/gold-detector.service && sudo systemctl daemon-reload
-sudo rm -rf /opt/gold-detector /etc/gold-detector /etc/gold-detector.env
-sudo rm -f /etc/letsencrypt/renewal-hooks/deploy/gold-detector.sh
-sudo userdel gold-detector
-
-# 3. Firewall rule (if ufw was active); also remove the port rule in your provider's firewall
 sudo ufw delete allow 8000/tcp
+```
 
-# 4. Optional: private-link extras (only if nothing else uses Tailscale)
-sudo tailscale funnel reset
-sudo tailscale logout
-sudo apt-get purge -y tailscale
+Remove Tailscale (**skip if anything else on this server uses Tailscale**):
 
-# 5. Optional: Let's Encrypt extras (only if you used --domain)
+```bash
+sudo tailscale logout && sudo apt-get purge -y tailscale
+```
+
+Remove the Let's Encrypt certificate (only if you used `--domain`; use your domain name):
+
+```bash
 sudo certbot delete --cert-name scanner.example.com
-sudo ufw delete allow 80/tcp
-sudo apt-get purge -y certbot
+```
 
-# 6. The downloaded repository
+Delete the downloaded repository:
+
+```bash
 cd ~ && rm -rf ~/Gold-Detector
+```
 
-# 7. Check nothing is left
-systemctl status gold-detector --no-pager      # -> "could not be found"
-ls /opt/gold-detector /etc/gold-detector* 2>&1 # -> "No such file or directory"
+Check nothing is left (expected: "could not be found" and "No such file or directory"):
+
+```bash
+systemctl status gold-detector --no-pager; ls /opt/gold-detector /etc/gold-detector /etc/gold-detector.env
+```
+
+If the repository was already deleted before uninstalling, remove Gold Detector by hand:
+
+```bash
+sudo systemctl disable --now gold-detector; sudo rm -f /etc/systemd/system/gold-detector.service; sudo systemctl daemon-reload; sudo rm -rf /opt/gold-detector /etc/gold-detector /etc/gold-detector.env /etc/letsencrypt/renewal-hooks/deploy/gold-detector.sh; sudo userdel gold-detector
 ```
 
 ---
