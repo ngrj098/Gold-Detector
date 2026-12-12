@@ -386,6 +386,10 @@ function renderRows(rows, emptyMsg) {
       const td = tr.children[c];
       setText(td, text);
       setClass(td, cls);
+      const tip = (kind === "px" && !isNum(rw[key]))
+        ? "No " + (key.endsWith("bid") ? "bid" : "ask") + " on this venue right now (empty side of the order book)."
+        : "";
+      if (td.title !== tip) td.title = tip;
     });
     // Move only rows that are out of place; untouched rows keep their DOM node.
     if (tbody.children[i] !== tr) tbody.insertBefore(tr, tbody.children[i] || null);

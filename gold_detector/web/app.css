@@ -26,8 +26,9 @@ code { background: var(--bg2); padding: 0 .3em; border-radius: 4px; font-size: .
 hr { border: 0; border-top: 1px solid var(--border); margin: 1.2rem 0; }
 
 /* ---------------------------------------------------------------- layout */
-.container { max-width: 1500px; margin: 0 auto; padding: 3.75rem 3rem 2rem; }
-.title { font-size: 1.5rem; font-weight: 700; line-height: 1.35; margin: 0 0 .2rem; }
+.container { max-width: 1500px; margin: 0 auto; padding: 1rem 3rem 2rem; }
+.topbar { display: flex; align-items: center; gap: .6rem; margin: 0 0 .2rem -.4rem; min-height: 2.6rem; }
+.title { font-size: 1.5rem; font-weight: 700; line-height: 1.25; margin: 0; min-width: 0; }
 .sub { color: var(--muted); font-size: .9rem; margin: 0 0 1.1rem; }
 .caption { color: var(--muted); font-size: .82rem; margin: .4rem 0; }
 .prose { max-width: 900px; }
@@ -35,8 +36,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1.2rem 0; }
 
 /* ---------------------------------------------------------------- sidebar (closed by default, overlay at every size) */
 .sb-open {
-  position: fixed; top: .9rem; left: .9rem; z-index: 30;
-  width: 2.4rem; height: 2.4rem; border-radius: 6px; border: 1px solid transparent;
+  flex: none; width: 2.4rem; height: 2.4rem; border-radius: 6px; border: 1px solid transparent;
   background: transparent; color: var(--muted); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
@@ -130,7 +130,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--primary); width: 1
 .grid tbody tr:hover td { background: rgba(255,255,255,.03); }
 .grid td.pos { color: var(--green); font-weight: 600; }
 .grid td.neg, .grid td.muted { color: #8a8f98; }
-.grid td.na { color: var(--dim); }
+.grid td.na { color: var(--muted); cursor: help; }
 .grid td.put { color: var(--red); }
 .grid td.call { color: var(--green); }
 .grid td.amber { color: var(--amber); }
@@ -164,14 +164,16 @@ input[type=radio], input[type=checkbox] { accent-color: var(--primary); width: 1
 
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1100px) {
-  .container { padding: 3.75rem 1.2rem 2rem; }
+  .container { padding: 1rem 1.2rem 2rem; }
   .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cards.cards4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   body { font-size: 14px; }
-  .container { padding: 3.5rem .7rem 1.5rem; }
+  .container { padding: .7rem .7rem 1.5rem; }
+  .topbar { gap: .35rem; margin-left: -.3rem; min-height: 2.3rem; }
+  .sb-open { width: 2.2rem; height: 2.2rem; }
   .title { font-size: 1.2rem; }
   .sub { font-size: .8rem; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .7rem; }

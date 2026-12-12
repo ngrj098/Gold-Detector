@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .adapters import bybit, delta_india
 from .config import ASSETS, CATALOG_TTL_S
@@ -24,7 +24,61 @@ QUOTE_INTERVAL_S = 1.0
 BOOK_INTERVAL_S = 1.0
 IDLE_TIMEOUT_S = 90
 WATCH_TTL_S = 10
+# A venue snapshot sometimes omits one side of a quote for a poll or two. Keep the
+# last real bid/ask for up to this long so the table does not blink to "—".
+SIDE_HOLD_MS = 5000
 _VENUES = {"DELTA": delta_india, "BYBIT": bybit}
+
+
+def _merge_sides(new: dict[str, Quote], old: dict[str, Quote], now: int) -> dict[str, Quote]:
+    out: dict[str, Quote] = {}
+    for sym, q in new.items():
+        p = old.get(sym)
+        bid, bq_base, bq_nat, bid_seen = q.bid, q.bid_qty_base, q.bid_qty_native, now
+        ask, aq_base, aq_nat, ask_seen = q.ask, q.ask_qty_base, q.ask_qty_native, now
+        held = []
+        if bid is None:
+            bid_seen = p.bid_seen_ms if p else 0
+            if p is not None and p.bid is not None and now - p.bid_seen_ms <= SIDE_HOLD_MS:
+                bid, bq_base, bq_nat = p.bid, p.bid_qty_base, p.bid_qty_native
+                held.append("bid")
+        if ask is None:
+            ask_seen = p.ask_seen_ms if p else 0
+            if p is not None and p.ask is not None and now - p.ask_seen_ms <= SIDE_HOLD_MS:
+                ask, aq_base, aq_nat = p.ask, p.ask_qty_base, p.ask_qty_native
+                held.append("ask")
+        valid, reason = q.valid, q.invalid_reason
+        if held and bid is not None and ask is not None and bid > ask:
+            # A held side must never create a crossed book: drop the held value instead.
+            if "bid" in held:
+                bid, bq_base, bq_nat = None, None, None
+                held.remove("bid")
+            else:
+                ask, aq_base, aq_nat = None, None, None
+                held.remove("ask")
+        out[sym] = replace(q, bid=bid, bid_qty_base=bq_base, bid_qty_native=bq_nat,
+                           ask=ask, ask_qty_base=aq_base, ask_qty_native=aq_nat,
+                           valid=valid, invalid_reason=reason, held_sides=tuple(held),
+                           bid_seen_ms=bid_seen, ask_seen_ms=ask_seen)
+    return out
+
+
+def _expire_held(quotes: dict[str, Quote], now: int) -> dict[str, Quote]:
+    """Drop held sides older than SIDE_HOLD_MS when the venue body did not change."""
+    out = dict(quotes)
+    for sym, q in quotes.items():
+        if not q.held_sides:
+            continue
+        held, kw = list(q.held_sides), {}
+        if "bid" in held and now - q.bid_seen_ms > SIDE_HOLD_MS:
+            kw.update(bid=None, bid_qty_base=None, bid_qty_native=None)
+            held.remove("bid")
+        if "ask" in held and now - q.ask_seen_ms > SIDE_HOLD_MS:
+            kw.update(ask=None, ask_qty_base=None, ask_qty_native=None)
+            held.remove("ask")
+        if kw:
+            out[sym] = replace(q, held_sides=tuple(held), **kw)
+    return out
 
 
 def _now_ms() -> int:
@@ -170,8 +224,13 @@ class Poller:
                 quotes, digest = mod.fetch_quotes(asset, wanted, digest)
                 with self._lock:
                     if quotes is not None:  # None = body unchanged, keep current quotes
-                        self._s.quotes[(venue, asset)] = quotes
+                        old = self._s.quotes.get((venue, asset), {})
+                        self._s.quotes[(venue, asset)] = _merge_sides(quotes, old, _now_ms())
                         self._s.quote_version += 1
+                    else:
+                        cur = self._s.quotes.get((venue, asset))
+                        if cur and any(q.held_sides for q in cur.values()):
+                            self._s.quotes[(venue, asset)] = _expire_held(cur, _now_ms())
                     n = len(self._s.quotes.get((venue, asset), {}))
                     self._s.quote_status[(venue, asset)] = SourceStatus(
                         venue, asset, "quotes", True, n, fetched_ms=_now_ms())

@@ -68,6 +68,9 @@ class Quote:
     recv_ms: int  # local receive time
     valid: bool = True
     invalid_reason: str = ""
+    held_sides: tuple = ()  # sides carried over from an earlier poll ("bid"/"ask")
+    bid_seen_ms: int = 0  # local time each side was last actually present
+    ask_seen_ms: int = 0
 
 
 @dataclass
