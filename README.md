@@ -111,8 +111,11 @@ only adds the link. Anyone with the full link can open it; keep it private.
 
 ### Step 5 (optional): Add a login page
 
-With a login, the dashboard is not shown at all until you sign in on a login page. Choose your own
-user name and a strong password (no spaces), then run:
+With a login, the dashboard is not shown at all until you sign in on a login page. It works with
+both ways of opening the app: the private Tailscale link (Option B) and the IP link (Option A).
+On the IP link the password travels unencrypted (plain HTTP), so use it there only for testing.
+
+Choose your own user name and a strong password (no spaces), then run:
 
 ```bash
 cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
