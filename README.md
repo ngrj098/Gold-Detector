@@ -109,13 +109,26 @@ Run `tunnel.sh` again any time to print the same link. Other tunnel commands (ru
 If the server already uses Tailscale (e.g. for another bot), the script keeps its machine name and
 only adds the link. Anyone with the full link can open it; keep it private.
 
-### Step 5 (optional): Add a login
+### Step 5 (optional): Add a login page
+
+With a login, the dashboard is not shown at all until you sign in on a login page. Choose your own
+user name and a strong password (no spaces), then run:
 
 ```bash
 cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:YourStrongPassword
 ```
 
-The browser then asks for that user name and password. The setting is remembered.
+Open your link: you see a **Sign in** page. After signing in you stay logged in on that browser
+for 30 days (also across server restarts). **Log out** is at the bottom of the settings sidebar
+(☰ menu). After 10 wrong attempts, sign-in is blocked for 5 minutes.
+
+| Goal | Command |
+|---|---|
+| Change user name or password (logs everyone out) | `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth newuser:NewStrongPassword` |
+| Remove the login | `cd ~/Gold-Detector && sudo ./deploy/install.sh --no-auth` |
+
+The login is stored base64-encoded in `/etc/gold-detector.env` (readable only by root). A plain
+re-run of `install.sh` keeps it.
 
 ### Other install options (run only if you need one)
 
@@ -134,6 +147,8 @@ firewall instead of 8000 (Option A only; Option B needs no open port).
 | Problem | Fix |
 |---|---|
 | IP link does not load at all | Allow inbound TCP 8000 in the provider's firewall. Check `sudo systemctl status gold-detector` shows `active (running)`. |
+| Login page keeps coming back after signing in | Update (`git pull && sudo ./deploy/install.sh`), then sign in again. Make sure the browser allows cookies for the link. |
+| Forgot the password | Set a new one: `cd ~/Gold-Detector && sudo ./deploy/install.sh --auth trader:NewStrongPassword` |
 | Private link shows "Not found" | The random part or the final `/` is missing. Run `sudo ./deploy/tunnel.sh` to print the full link. |
 | Private link does not load | Run `tailscale funnel status`; it must list your `….ts.net` name. If not, run `sudo ./deploy/tunnel.sh` again. |
 | Private link works on one device but not another | Wait a few minutes for a brand-new link's DNS to spread, then retry. On office/school Wi-Fi that blocks new sites, try mobile data. |
@@ -147,7 +162,7 @@ firewall instead of 8000 (Option A only; Option B needs no open port).
 |---|---|
 | App code | `/opt/gold-detector/app` |
 | Python environment | `/opt/gold-detector/venv` (FastAPI, uvicorn, requests) |
-| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_BASIC_AUTH`, `GD_URL_TOKEN`, `GD_LOG_LEVEL`) |
+| Settings | `/etc/gold-detector.env` (`GD_HOST`, `GD_PORT`, `GD_AUTH_B64`, `GD_SESSION_SECRET`, `GD_URL_TOKEN`, `GD_LOG_LEVEL`) |
 | Service | `/etc/systemd/system/gold-detector.service`, runs as the unprivileged user `gold-detector` |
 
 **Restart and reboot proof:** the service is enabled at boot (`WantedBy=multi-user.target`), waits
@@ -334,7 +349,8 @@ py -3 -m venv .venv
 ```
 
 Environment variables: `GD_HOST` (default `127.0.0.1`), `GD_PORT` (default `8000`),
-`GD_BASIC_AUTH` (`user:password`, optional), `GD_URL_TOKEN` (serve only under `/<token>/`,
+`GD_BASIC_AUTH` (`user:password`) or `GD_AUTH_B64` (base64 of it) for a login page,
+`GD_SESSION_SECRET` (keeps logins valid across restarts), `GD_URL_TOKEN` (serve only under `/<token>/`,
 16+ letters/digits/`-`/`_`), `GD_LOG_LEVEL` (default `info`).
 Run a single process only: the market-data poller lives inside it and is shared by all browsers.
 

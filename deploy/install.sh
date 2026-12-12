@@ -4,7 +4,8 @@
 #   sudo ./deploy/install.sh [options]
 #
 #   --port N              listen port (default 8000)
-#   --auth user:password  require a browser login
+#   --auth user:password  require a login page (change it by running again)
+#   --no-auth             remove the login
 #   --no-firewall         do not touch ufw
 #
 # The app speaks plain HTTP. For an encrypted link that also hides the server IP,
@@ -19,6 +20,7 @@ UNIT_FILE="/etc/systemd/system/${APP_NAME}.service"
 SVC_USER="${APP_NAME}"
 PORT=""
 AUTH=""
+NO_AUTH=0
 FIREWALL=1
 
 die()  { echo -e "\n\033[1;31mERROR:\033[0m $*" >&2; exit 1; }
@@ -28,8 +30,9 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="${2:-}"; shift 2 ;;
     --auth) AUTH="${2:-}"; shift 2 ;;
+    --no-auth) NO_AUTH=1; shift ;;
     --no-firewall) FIREWALL=0; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -41,6 +44,7 @@ fi
 if [[ -n "$AUTH" ]] && ! [[ "$AUTH" =~ ^[^:[:space:]]+:[^[:space:]]+$ ]]; then
   die "--auth must look like user:password (no spaces)"
 fi
+if [[ -n "$AUTH" && $NO_AUTH -eq 1 ]]; then die "use either --auth or --no-auth, not both"; fi
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ -f "$SRC/gold_detector/server.py" ]] || die "run this from the Gold-Detector repository"
 
@@ -100,15 +104,26 @@ if [[ ! -f "$ENV_FILE" ]]; then
 # Gold Detector settings. Edit, then: sudo systemctl restart ${APP_NAME}
 GD_HOST=0.0.0.0
 GD_PORT=${PORT:-8000}
-# Optional login for the web UI, format user:password (leave empty for no login)
-GD_BASIC_AUTH=${AUTH}
 GD_LOG_LEVEL=warning
 EOF
 else
   info "Keeping existing $ENV_FILE"
   if [[ -n "$PORT" ]]; then set_env GD_PORT "$PORT"; fi
-  if [[ -n "$AUTH" ]]; then set_env GD_BASIC_AUTH "$AUTH"; fi
 fi
+
+# Login: stored base64-encoded so any password characters are safe in the env file.
+OLD_AUTH="$(get_env GD_BASIC_AUTH)"
+[[ -z "$AUTH" && -n "$OLD_AUTH" && $NO_AUTH -eq 0 ]] && AUTH="$OLD_AUTH"   # migrate the old setting
+sed -i '/^GD_BASIC_AUTH=/d' "$ENV_FILE"
+if [[ $NO_AUTH -eq 1 ]]; then
+  sed -i '/^GD_AUTH_B64=/d' "$ENV_FILE"
+  info "Login removed"
+elif [[ -n "$AUTH" ]]; then
+  set_env GD_AUTH_B64 "$(printf '%s' "$AUTH" | base64 -w0)"
+  info "Login set for user '${AUTH%%:*}'"
+fi
+# Signing key so logins stay valid across restarts (created once).
+[[ -n "$(get_env GD_SESSION_SECRET)" ]] || set_env GD_SESSION_SECRET "$(openssl rand -hex 32)"
 PORT="$(get_env GD_PORT)"
 PORT="${PORT:-8000}"
 
@@ -231,7 +246,10 @@ except Exception: print("")' 2>/dev/null || true)"
 fi
 
 LOGIN_NOTE="no login (anyone with the URL can view it; add one with: sudo ./deploy/install.sh --auth user:password)"
-[[ -n "$(get_env GD_BASIC_AUTH)" ]] && LOGIN_NOTE="login required (user:password from ${ENV_FILE})"
+if [[ -n "$(get_env GD_AUTH_B64)" ]]; then
+  LOGIN_USER="$(get_env GD_AUTH_B64 | base64 -d 2>/dev/null | cut -d: -f1)"
+  LOGIN_NOTE="login page, user '${LOGIN_USER}' (remove with: sudo ./deploy/install.sh --no-auth)"
+fi
 
 TLS_NOTE="plain HTTP (not encrypted). For an encrypted link that hides the server IP:
                cd ~/Gold-Detector && sudo ./deploy/tunnel.sh"

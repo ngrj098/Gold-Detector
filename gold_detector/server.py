@@ -2,7 +2,8 @@
 
 Run:  python -m gold_detector.server
 Env:  GD_HOST (default 127.0.0.1), GD_PORT (default 8000),
-      GD_BASIC_AUTH="user:password" to require a login (optional).
+      GD_AUTH_B64=base64("user:password") or GD_BASIC_AUTH="user:password" to require a login,
+      GD_SESSION_SECRET (keeps logins valid across restarts), GD_URL_TOKEN (secret URL path).
 
 Run exactly one process: the background poller lives in this process and is
 shared by every browser, so do not start multiple workers.
@@ -10,21 +11,20 @@ shared by every browser, so do not start multiple workers.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import os
 import secrets
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Optional
+from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, api
+from . import __version__, api, auth
 from .config import ASSETS, BYBIT_INR_PER_USDT_EXAMPLE, DELTA_INR_PER_USD
 from .engine.fees import PRESETS
 from .help_text import H
@@ -47,39 +47,73 @@ app = FastAPI(title="Gold Detector", version=__version__, lifespan=lifespan,
 # ~60 KB of JSON per second per open browser shrinks to a few KB.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-_AUTH = os.environ.get("GD_BASIC_AUTH", "")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-       "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-
-
-def _authorized(request: Request) -> bool:
-    if not _AUTH:
-        return True
-    header = request.headers.get("authorization", "")
-    if not header.lower().startswith("basic "):
-        return False
-    try:
-        given = base64.b64decode(header[6:], validate=True).decode("utf-8")
-    except (binascii.Error, UnicodeDecodeError):
-        return False
-    return secrets.compare_digest(given.encode(), _AUTH.encode())
+       "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+# Reachable without logging in: the login page, its stylesheet/icon, and the health check.
+_PUBLIC = {"/login", "/healthz", "/favicon.ico", "/static/app.css", "/static/favicon.svg", "/static/login.js"}
 
 
 @app.middleware("http")
 async def security(request: Request, call_next):
-    if request.url.path != "/healthz" and not _authorized(request):
-        return Response("Authentication required", status_code=401,
-                        headers={"WWW-Authenticate": 'Basic realm="Gold Detector"'})
-    resp = await call_next(request)
+    path = request.url.path
+    if auth.ENABLED and path not in _PUBLIC and not auth.valid_session(request.cookies.get(auth.COOKIE)):
+        if path.startswith("/api/"):
+            resp = JSONResponse({"login_required": True}, status_code=401)
+        else:
+            # The dashboard is never sent before login; show the login page instead.
+            resp = FileResponse(WEB / "login.html", headers={"Cache-Control": "no-store"})
+    else:
+        resp = await call_next(request)
     resp.headers["Content-Security-Policy"] = CSP
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
-    if request.url.path.startswith("/api/"):
+    if path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
-    elif request.url.path.startswith("/static/") and "cache-control" not in resp.headers:
+    elif path.startswith("/static/") and "cache-control" not in resp.headers:
         # Revalidate on every load (cheap 304), so updates show without a hard refresh.
         resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+def _client(request: Request) -> str:
+    return (request.client.host if request.client else "") or "?"
+
+
+@app.post("/login", include_in_schema=False)
+async def login(request: Request):
+    if not auth.ENABLED:
+        return RedirectResponse("./", status_code=303)
+    client = _client(request)
+    if auth.too_many_failures(client):
+        return RedirectResponse("./?e=wait", status_code=303)
+    body = await request.body()
+    if len(body) > 4096:
+        return RedirectResponse("./?e=bad", status_code=303)
+    form = parse_qs(body.decode("utf-8", "replace"), max_num_fields=5)
+    user = (form.get("username") or [""])[0]
+    password = (form.get("password") or [""])[0]
+    if not auth.check_password(user, password):
+        auth.record_failure(client)
+        return RedirectResponse("./?e=bad", status_code=303)
+    resp = RedirectResponse("./", status_code=303)
+    resp.set_cookie(auth.COOKIE, auth.make_session(), max_age=auth.SESSION_DAYS * 86400,
+                    httponly=True, samesite="strict", path="/",
+                    secure=request.url.scheme == "https")
+    return resp
+
+
+@app.get("/login", include_in_schema=False)
+def login_page():
+    if not auth.ENABLED:
+        return RedirectResponse("./", status_code=303)
+    return FileResponse(WEB / "login.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/logout", include_in_schema=False)
+def logout():
+    resp = RedirectResponse("./", status_code=303)
+    resp.delete_cookie(auth.COOKIE, path="/")
     return resp
 
 
@@ -133,7 +167,7 @@ def healthz():
 def meta():
     presets = {name: {v: {"rate": float(r.rate * 100), "cap": float(r.cap * 100), "gst": float(r.gst * 100)}
                       for v, r in rules.items()} for name, rules in PRESETS.items()}
-    return {"version": __version__, "help": H, "presets": presets, "assets": list(ASSETS),
+    return {"version": __version__, "help": H, "presets": presets, "assets": list(ASSETS), "auth": auth.ENABLED,
             "defaults": {"fx_delta": float(DELTA_INR_PER_USD), "fx_bybit": float(BYBIT_INR_PER_USDT_EXAMPLE)}}
 
 

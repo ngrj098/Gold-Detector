@@ -6,9 +6,9 @@
 <meta name="viewport" content="width=1200">
 <meta name="color-scheme" content="dark">
 <title>Options Cross Scanner</title>
-<link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=7">
+<link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=8">
 <meta name="theme-color" content="#0b0c0f">
-<link rel="stylesheet" href="static/app.css?v=7">
+<link rel="stylesheet" href="static/app.css?v=8">
 </head>
 <body>
 <aside id="sidebar" class="sidebar" aria-label="Settings" inert>
@@ -69,6 +69,8 @@
     <label class="field-label" for="s-fx_bybit"><span>Bybit INR per USDT (your assumption)</span><span class="tip" data-help="fx_bybit"></span></label>
     <div class="num"><input id="s-fx_bybit" type="number" min="1" max="500" step="0.5" inputmode="decimal"></div>
   </div>
+  <hr>
+  <a id="sb-logout" class="btn sb-logout" href="logout" hidden>Log out</a>
   <hr>
   <p class="caption">Read-only scanner. Public market data, no API keys, no order placement. Nothing here is guaranteed arbitrage or financial advice.</p>
 </aside>
@@ -269,6 +271,6 @@
 </main>
 
 <div id="tip-pop" class="tip-pop" role="tooltip" hidden></div>
-<script src="static/app.js?v=7"></script>
+<script src="static/app.js?v=8"></script>
 </body>
 </html>

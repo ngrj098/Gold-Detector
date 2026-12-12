@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<title>Sign in · Options Cross Scanner</title>
+<link rel="icon" type="image/svg+xml" href="static/favicon.svg?v=8">
+<link rel="stylesheet" href="static/app.css?v=8">
+</head>
+<body class="login-body">
+<main class="login-box">
+  <h1 class="title">Options Cross Scanner</h1>
+  <p class="sub">Sign in to continue</p>
+  <div id="login-error" class="banner err" role="alert" hidden></div>
+  <form method="post" action="login" autocomplete="on">
+    <div class="field">
+      <label class="field-label" for="username"><span>Username</span></label>
+      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="200">
+    </div>
+    <div class="field">
+      <label class="field-label" for="password"><span>Password</span></label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="500">
+    </div>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</main>
+<script src="static/login.js?v=8"></script>
+</body>
+</html>

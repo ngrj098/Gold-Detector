@@ -277,6 +277,7 @@ function query(extra = {}) {
 
 async function getJSON(path) {
   const r = await fetch(path, { cache: "no-store", credentials: "same-origin" });
+  if (r.status === 401) { location.reload(); return new Promise(() => {}); } // session ended: show login page
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -655,6 +656,7 @@ async function boot() {
   buildHeader();
   writeControls();
   bindControls();
+  $("#sb-logout").hidden = !state.meta.auth;
   setSidebar(false); // closed by default on every screen size
   tick();
 }
