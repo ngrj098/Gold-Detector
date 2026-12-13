@@ -73,7 +73,7 @@ H = {
         "poller fetches each venue/asset ticker feed about once a second, shared by all viewers."),
     # ---------------------------------------------------------------- table columns
     "c_asset": "Underlying: BTC, ETH or XAUT.",
-    "c_expiry": "Expiry date in IST (DD-MM-YYYY). Cal marks contracts with different settlement times; see Risks & notes.",
+    "c_expiry": "Expiry date in IST (DD-MM-YYYY). The Worksheet shows the exact settlement time on each venue.",
     "c_strike": "Strike price in USD. Must be identical on both venues to match.",
     "c_cp": "Call or Put.",
     "c_dbid": "Best bid on Delta Exchange India, USD per 1 unit of underlying (Delta contracts are 0.001 BTC, 0.01 ETH, 0.001 XAUT).",

@@ -367,7 +367,7 @@ function setClass(el, cls) { if (el.className !== cls) el.className = cls; }
 
 /* ------------------------------------------------------------------ scanner */
 const COLS = [
-  ["asset", "Asset", "c_asset", "txt"], ["expiry", "Expiry", "c_expiry", "expiry"],
+  ["asset", "Asset", "c_asset", "txt"], ["expiry", "Expiry", "c_expiry", "txt"],
   ["strike", "Strike", "c_strike", "int"], ["cp", "C/P", "c_cp", "cp"],
   ["d_bid", "Delta bid", "c_dbid", "px"], ["d_ask", "Delta ask", "c_dask", "px"],
   ["b_bid", "Bybit bid", "c_bbid", "px"], ["b_ask", "Bybit ask", "c_bask", "px"],
@@ -396,10 +396,9 @@ function cell(kind, v, rowObj) {
   const r = RIGHT.has(kind) ? "r" : "";
   switch (kind) {
     case "int": return [fmt.int(v), r];
-    case "expiry": return rowObj.calendar_offset ? [v + " · Cal", "amber"] : [v, ""];
     case "px": return [fmt.px(v), isNum(v) ? r : r + " na"];
     case "size": return [fmt.size(v), isNum(v) ? r : r + " na"];
-    case "age": return rowObj.held_quote ? [fmt.age(v) + " (held)", r + " amber"] : [fmt.age(v), r];
+    case "age": return [fmt.age(v), r];
     case "signed": return [fmt.px(v), r + (isNum(v) ? (v > 0 ? " pos" : " neg") : " na")];
     case "signedpct": return [fmt.pct(v), r + (isNum(v) ? (v > 0 ? " pos" : " neg") : " na")];
     case "cp": return [v, v === "Put" ? "put" : "call"];
@@ -441,7 +440,9 @@ function renderRows(rows, emptyMsg) {
       setClass(td, cls);
       const tip = (kind === "px" && !isNum(rw[key]))
         ? "No " + (key.endsWith("bid") ? "bid" : "ask") + " on this venue right now (empty side of the order book)."
-        : kind === "expiry" ? rw.risk : "";
+        : kind === "age" && rw.held_quote
+          ? "This price includes a held quote and is excluded from Best net edge."
+          : "";
       if (td.title !== tip) td.title = tip;
     });
     // Move only rows that are out of place; untouched rows keep their DOM node.
