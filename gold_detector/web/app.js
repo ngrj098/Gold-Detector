@@ -6,6 +6,7 @@
 "use strict";
 
 const REFRESH_MS = 1000;
+const REQUEST_TIMEOUT_MS = 8000;
 const LS_KEY = "gd.settings.v3"; // bumped so the new defaults apply once
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
@@ -27,6 +28,7 @@ const state = {
   rows: [],
   rowEls: new Map(),
   timer: null,
+  poll: null,
   seq: 0,
   wsOptions: new Map(),   // id -> label
   wsTargets: {},          // id -> user-entered target
@@ -170,7 +172,10 @@ $("#sb-open").addEventListener("click", () => setSidebar(true));
 $("#sb-close").addEventListener("click", () => setSidebar(false));
 $("#scrim").addEventListener("click", () => setSidebar(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { setSidebar(false); hideTip(); } });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshNow(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) state.poll?.abort();
+  else refreshNow();
+});
 
 /* ------------------------------------------------------------------ bind controls */
 const FILTER_IDS = ["asset", "expiry", "type", "sort", "min_diff", "min_pct", "min_price"];
@@ -233,7 +238,8 @@ function bindControls() {
     state.paused = !state.paused;
     $("#pause").textContent = state.paused ? "Resume" : "Pause";
     $("#m-refresh").textContent = state.paused ? "Paused" : "1s";
-    if (!state.paused) refreshNow();
+    if (state.paused) state.poll?.abort();
+    else refreshNow();
   });
   $$(".tab").forEach((t) => t.addEventListener("click", () => setView(t.dataset.view)));
   $("#csv").addEventListener("click", exportCsv);
@@ -275,11 +281,40 @@ function query(extra = {}) {
   return q.toString();
 }
 
-async function getJSON(path) {
-  const r = await fetch(path, { cache: "no-store", credentials: "same-origin" });
-  if (r.status === 401) { location.reload(); return new Promise(() => {}); } // session ended: show login page
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  return r.json();
+async function getJSON(path, signal) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  let timedOut = false;
+  const onTimeout = () => { timedOut = true; cancel(); };
+  let rejectCanceled;
+  const stopped = new Promise((_, reject) => { rejectCanceled = reject; });
+  const onAbort = () => rejectCanceled(
+    timedOut ? new Error("Request timed out") : new DOMException("Request canceled", "AbortError")
+  );
+  controller.signal.addEventListener("abort", onAbort, { once: true });
+  const timeout = setTimeout(onTimeout, REQUEST_TIMEOUT_MS);
+  try {
+    const request = async () => {
+      if (controller.signal.aborted) throw new DOMException("Request canceled", "AbortError");
+      const r = await fetch(path, { cache: "no-store", credentials: "same-origin", signal: controller.signal });
+      if (controller.signal.aborted) throw new DOMException("Request canceled", "AbortError");
+      if (r.status === 401) {
+        location.reload(); // show the login page when the session expires
+        throw new Error("Session expired");
+      }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    };
+    if (signal?.aborted) cancel();
+    // Bound both the network request and JSON read; release the caller even if
+    // the underlying transport does not settle promptly after cancellation.
+    return await Promise.race([stopped, request()]);
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
+    controller.signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function refreshNow() {
@@ -289,22 +324,32 @@ function refreshNow() {
 
 async function tick() {
   const mySeq = ++state.seq;
+  state.poll?.abort();
+  const poll = new AbortController();
+  state.poll = poll;
   const started = performance.now();
+  let failure = null;
   try {
-    // A hidden/background tab does not poll, so a forgotten tab costs the server nothing
-    // and the background poller goes idle after 90 s.
+    // A hidden/background tab does not poll, so the server can go idle.
     if (!document.hidden && (!state.paused || state.view === "risks")) {
-      if (state.view === "scanner") await refreshScan(mySeq);
-      else if (state.view === "worksheet") await refreshWorksheet(mySeq);
-      else if (state.view === "health") await refreshHealth(mySeq);
+      if (state.view === "scanner") await refreshScan(mySeq, poll.signal);
+      else if (state.view === "worksheet") await refreshWorksheet(mySeq, poll.signal);
+      else if (state.view === "health") await refreshHealth(mySeq, poll.signal);
     }
-    setConn(null);
-    state.fails = 0;
   } catch (err) {
-    state.fails = (state.fails || 0) + 1;
-    if (mySeq === state.seq) setConn("Cannot reach the Gold Detector server (" + err.message + "). Retrying…");
+    failure = err;
   }
-  if (mySeq !== state.seq) return; // a newer refresh superseded this one
+  if (mySeq !== state.seq) return; // the newer refresh owns the UI and timer
+  state.poll = null;
+  if (!poll.signal.aborted) {
+    if (failure) {
+      state.fails = (state.fails || 0) + 1;
+      setConn("Cannot reach the Gold Detector server (" + failure.message + "). Retrying…");
+    } else {
+      state.fails = 0;
+      if (!document.hidden && !state.paused) setConn(null);
+    }
+  }
   // Back off up to 10 s while the server is unreachable (e.g. during a restart).
   const base = state.fails ? Math.min(10000, 1000 * 2 ** (state.fails - 1)) : REFRESH_MS;
   const wait = Math.max(150, base - (performance.now() - started));
@@ -441,9 +486,9 @@ function syncExpiries(list) {
   if (sel.value !== state.s.expiry) sel.value = state.s.expiry;
 }
 
-async function refreshScan(mySeq) {
-  const d = await getJSON("api/scan?" + query());
-  if (mySeq !== state.seq) return;
+async function refreshScan(mySeq, signal) {
+  const d = await getJSON("api/scan?" + query(), signal);
+  if (signal.aborted || mySeq !== state.seq) return;
   if (d.loading) { setText($("#status"), "Loading instrument catalogs from the exchanges…"); return; }
   const m = d.metrics;
   setText($("#m-matched"), F0.format(m.matched));
@@ -519,7 +564,7 @@ function setChildren(el, nodes) {
 }
 function radioValue(name) { const r = $(`input[name="${name}"]:checked`); return r ? r.value : null; }
 
-async function refreshWorksheet(mySeq) {
+async function refreshWorksheet(mySeq, signal) {
   const id = $("#ws-pick").value;
   if (!id) return;
   const extra = {
@@ -529,8 +574,8 @@ async function refreshWorksheet(mySeq) {
   };
   // Keep every value inside the server's validated range so no request is rejected (HTTP 422).
   if (id in state.wsTargets) extra.target = Math.min(1e6, Math.max(0, state.wsTargets[id]));
-  const d = await getJSON("api/worksheet?" + query(extra));
-  if (mySeq !== state.seq || d.loading) return;
+  const d = await getJSON("api/worksheet?" + query(extra), signal);
+  if (signal.aborted || mySeq !== state.seq || d.loading) return;
   if (!d.ok) { setChildren($("#ws-msg"), [banner("err", d.error)]); $("#ws-result").hidden = true; return; }
 
   const head = $("#ws-head");
@@ -622,9 +667,9 @@ function renderScenario(sc) {
 }
 
 /* ------------------------------------------------------------------ health */
-async function refreshHealth(mySeq) {
-  const d = await getJSON("api/health?" + query());
-  if (mySeq !== state.seq || d.loading) return;
+async function refreshHealth(mySeq, signal) {
+  const d = await getJSON("api/health?" + query(), signal);
+  if (signal.aborted || mySeq !== state.seq || d.loading) return;
   const tbody = $("#health-table tbody");
   while (tbody.children.length > d.feeds.length) tbody.lastChild.remove();
   d.feeds.forEach((fd, i) => {
