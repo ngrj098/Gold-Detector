@@ -85,7 +85,8 @@ def _sort_key(sort: str):
         if sort == "pct":
             k = -c.diff_pct
         elif sort == "net":
-            k = -(c.net if c.net is not None else D("-1e18"))
+            net = c.rankable_net
+            k = -net if net is not None else D("Infinity")
         elif sort == "expiry":
             k = min(c.pair.delta.expiry_ms, c.pair.bybit.expiry_ms)
         else:
@@ -108,7 +109,7 @@ def scan(snap: Snapshot, p: ScanParams):
 
 
 _RISK_LABELS = {"CURRENCY_BASIS": "USD/USDT", "STALE": "STALE", "SIZE_INCOMPATIBLE": "no size",
-                "FEE_UNVERIFIED": "fee ?", "SHORT_CALL_UNBOUNDED": "short call"}
+                "FEE_UNVERIFIED": "fee ?", "SHORT_CALL_UNBOUNDED": "short call", "HELD_QUOTE": "HELD QUOTE"}
 
 
 def risk_text(c: Candidate) -> str:
@@ -127,8 +128,9 @@ def row(c: Candidate) -> dict:
         "d_bid": f(dqt.bid), "d_ask": f(dqt.ask), "b_bid": f(bqt.bid), "b_ask": f(bqt.ask),
         "buy_on": "Delta" if c.direction == DIR_DELTA_LONG else "Bybit",
         "diff": f(c.diff), "pct": f(c.diff_pct), "net": f(c.net), "risk": risk,
-        "risk_warn": "Calendar" in risk or "STALE" in risk,
+        "risk_warn": "Calendar" in risk or "STALE" in risk or "HELD_QUOTE" in c.flags,
         "size": f(c.top_size), "age": round(c.quote_age_s, 1),
+        "held_quote": "HELD_QUOTE" in c.flags,
         "label": ws_label(c.pair, c.direction),
     }
 
@@ -161,7 +163,7 @@ def status_items(snap: Snapshot, assets, max_age: float, t: int) -> list[dict]:
 def scan_payload(snap: Snapshot, p: ScanParams) -> dict:
     t = now_ms()
     pairs, cands, positive, shown, stats = scan(snap, p)
-    nets = [c.net for c in shown if c.net is not None]
+    nets = [net for c in shown if (net := c.rankable_net) is not None]
     dearer = {(DIR_DELTA_LONG,): "Bybit dearer than Delta",
               (DIR_BYBIT_LONG,): "Delta dearer than Bybit"}.get(p.directions, "Positive cross spreads")
     blocked = sorted({s.venue.title() for s in list(snap.cat_status) + list(snap.quote_status.values())

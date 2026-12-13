@@ -36,12 +36,20 @@ class Candidate:
     flags: list[str] = field(default_factory=list)
 
     @property
+    def rankable_net(self) -> Decimal | None:
+        """A net estimate based on either a stale or held leg is diagnostic only."""
+        return None if "STALE" in self.flags or "HELD_QUOTE" in self.flags else self.net
+
+    @property
     def opportunity_id(self) -> str:
         return f"{self.pair.pair_id}|{self.direction}"
 
 
-def _age_s(q: Quote, now_ms: int) -> float:
+def _age_s(q: Quote, side: str, now_ms: int) -> float:
     ts = q.venue_ts_ms or q.recv_ms
+    if side in q.held_sides:
+        last_seen = q.ask_seen_ms if side == "ask" else q.bid_seen_ms
+        ts = min(ts, last_seen)
     return max(0.0, (now_ms - ts) / 1000)
 
 
@@ -58,10 +66,7 @@ def build(pairs: list[Pair], dq: dict[str, Quote], bq: dict[str, Quote],
         if not (d.valid and b.valid):
             stats["invalid"] += 1  # quarantined (crossed/malformed), T11
             continue
-        age = max(_age_s(d, now_ms), _age_s(b, now_ms))
-        stale = age > max_age_s
-        if stale:
-            stats["stale"] += 1
+        pair_stale = False
         grid = p.grid
         legs = []
         if DIR_DELTA_LONG in directions:
@@ -72,6 +77,9 @@ def build(pairs: list[Pair], dq: dict[str, Quote], bq: dict[str, Quote],
             # T08/T09/T10: need a positive long ask AND short bid with size.
             if lq.ask is None or sq.bid is None:
                 continue
+            age = max(_age_s(lq, "ask", now_ms), _age_s(sq, "bid", now_ms))
+            stale = age > max_age_s
+            pair_stale |= stale
             diff = sq.bid - lq.ask
             pct = diff / lq.ask * 100
             fl = fees[li.venue].per_unit(lq.index_price, lq.ask)
@@ -88,10 +96,14 @@ def build(pairs: list[Pair], dq: dict[str, Quote], bq: dict[str, Quote],
                 flags.append("FEE_UNVERIFIED")
             if top is None:
                 flags.append("SIZE_INCOMPATIBLE")
+            if "ask" in lq.held_sides or "bid" in sq.held_sides:
+                flags.append("HELD_QUOTE")
             if stale:
                 flags.append("STALE")
             if p.option_type == "CALL":
                 flags.append("SHORT_CALL_UNBOUNDED")
             out.append(Candidate(p, direction, li, si, lq, sq, lq.ask, sq.bid, diff, pct,
                                  fl, fs, net, top, age, flags))
+        if pair_stale:
+            stats["stale"] += 1
     return out, stats

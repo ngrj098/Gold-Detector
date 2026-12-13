@@ -12,7 +12,7 @@ const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 
 const DEFAULTS = {
   // filters
-  asset: "ALL", expiry: "all", type: "both", sort: "diff", min_diff: 0, min_pct: 100, min_price: 0,
+  asset: "ALL", expiry: "all", type: "both", sort: "diff", min_diff: 0, min_pct: 0, min_price: 0,
   // sidebar
   dir: "both", max_age: 15, show_stale: false, hide_calls: false,
   preset: "Documented taker + 18% GST", d_rate: 0.01, d_cap: 3.5, b_rate: 0.03, b_cap: 7, gst: 18,
@@ -353,7 +353,7 @@ function cell(kind, v, rowObj) {
     case "int": return [fmt.int(v), r];
     case "px": return [fmt.px(v), isNum(v) ? r : r + " na"];
     case "size": return [fmt.size(v), isNum(v) ? r : r + " na"];
-    case "age": return [fmt.age(v), r];
+    case "age": return rowObj.held_quote ? [fmt.age(v) + " (held)", r + " amber"] : [fmt.age(v), r];
     case "signed": return [fmt.px(v), r + (isNum(v) ? (v > 0 ? " pos" : " neg") : " na")];
     case "signedpct": return [fmt.pct(v), r + (isNum(v) ? (v > 0 ? " pos" : " neg") : " na")];
     case "cp": return [v, v === "Put" ? "put" : "call"];
