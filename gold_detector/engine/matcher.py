@@ -40,7 +40,10 @@ class Pair:
 
     @cached_property
     def match_class(self) -> str:
-        return EXACT if self.offset_s == 0 else CALENDAR
+        return EXACT if self.delta.expiry_ms == self.bybit.expiry_ms else CALENDAR
+
+    def is_live(self, now_ms: int) -> bool:
+        return now_ms < min(self.delta.expiry_ms, self.bybit.expiry_ms)
 
     @cached_property
     def pair_id(self) -> str:

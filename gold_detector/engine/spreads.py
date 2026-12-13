@@ -37,7 +37,9 @@ class Candidate:
 
     @property
     def rankable_net(self) -> Decimal | None:
-        """A net estimate based on either a stale or held leg is diagnostic only."""
+        """Headline net: same expiry, fresh quotes, and feasible top-of-book size."""
+        if self.pair.match_class != EXACT or self.top_size is None:
+            return None
         return None if "STALE" in self.flags or "HELD_QUOTE" in self.flags else self.net
 
     @property
@@ -59,6 +61,8 @@ def build(pairs: list[Pair], dq: dict[str, Quote], bq: dict[str, Quote],
     stats = {"no_quote": 0, "invalid": 0, "stale": 0}
     out: list[Candidate] = []
     for p in pairs:
+        if not p.is_live(now_ms):
+            continue
         d, b = dq.get(p.delta.symbol), bq.get(p.bybit.symbol)
         if d is None or b is None:
             stats["no_quote"] += 1

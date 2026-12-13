@@ -133,6 +133,7 @@ def fetch_book(inst: Instrument, depth: int = 20) -> Book:
         payload = _check(get_json(f"{DELTA_REST}/v2/l2orderbook/{inst.symbol}", {"depth": depth}))
     except VenueError as exc:
         return Book(inst.symbol, error=str(exc))
+    recv_ms = int(time.time() * 1000)
     r = payload.get("result") or {}
     cv = inst.contract_value
 
@@ -147,4 +148,4 @@ def fetch_book(inst: Instrument, depth: int = 20) -> Book:
     bids = sorted(side(r.get("buy")), key=lambda l: l.price, reverse=True)
     asks = sorted(side(r.get("sell")), key=lambda l: l.price)
     ts = r.get("last_updated_at")
-    return Book(inst.symbol, bids, asks, int(ts) // 1000 if isinstance(ts, (int, float)) else None)
+    return Book(inst.symbol, bids, asks, int(ts) // 1000 if isinstance(ts, (int, float)) else None, recv_ms=recv_ms)

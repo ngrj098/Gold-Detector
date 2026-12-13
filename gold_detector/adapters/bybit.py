@@ -112,6 +112,7 @@ def fetch_book(inst: Instrument, depth: int = 25) -> Book:
     except VenueError as exc:
         return Book(inst.symbol, error=str(exc))
 
+    recv_ms = int(time.time() * 1000)
     def side(rows):
         lv = []
         for row in rows or []:
@@ -123,4 +124,4 @@ def fetch_book(inst: Instrument, depth: int = 25) -> Book:
 
     bids = sorted(side(res.get("b")), key=lambda l: l.price, reverse=True)
     asks = sorted(side(res.get("a")), key=lambda l: l.price)
-    return Book(inst.symbol, bids, asks, res.get("ts") if isinstance(res.get("ts"), int) else None)
+    return Book(inst.symbol, bids, asks, res.get("ts") if isinstance(res.get("ts"), int) else None, recv_ms=recv_ms)

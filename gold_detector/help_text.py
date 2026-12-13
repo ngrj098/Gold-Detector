@@ -66,14 +66,14 @@ H = {
         "before your Min diff / Min % / Min price filters."),
     "m_rows": "Rows left after all filters, i.e. what the table shows.",
     "m_best": (
-        "Largest **Net** among the shown rows: Diff $ minus the estimated taker fees on both "
-        "legs, USD per 1 unit of underlying. Ignores settlement-time and USD/USDT risk."),
+        "Largest estimated **Net** among shown rows with the same exact expiry, fresh quotes "
+        "and compatible size. Calendar spreads do not qualify. Currency and execution risk remain."),
     "m_refresh": (
         "The table refreshes in place every second from an in-memory snapshot. A background "
         "poller fetches each venue/asset ticker feed about once a second, shared by all viewers."),
     # ---------------------------------------------------------------- table columns
     "c_asset": "Underlying: BTC, ETH or XAUT.",
-    "c_expiry": "Expiry date in IST (DD-MM-YYYY). The two venues settle at different times on this date; see Risks & notes.",
+    "c_expiry": "Expiry date in IST (DD-MM-YYYY). Cal marks contracts with different settlement times; see Risks & notes.",
     "c_strike": "Strike price in USD. Must be identical on both venues to match.",
     "c_cp": "Call or Put.",
     "c_dbid": "Best bid on Delta Exchange India, USD per 1 unit of underlying (Delta contracts are 0.001 BTC, 0.01 ETH, 0.001 XAUT).",

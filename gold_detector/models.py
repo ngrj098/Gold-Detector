@@ -98,3 +98,4 @@ class Book:
     asks: list[Level] = field(default_factory=list)  # best (lowest) first
     ts_ms: int | None = None
     error: str = ""
+    recv_ms: int | None = None

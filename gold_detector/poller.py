@@ -113,7 +113,7 @@ class _State:
     quotes: dict = field(default_factory=dict)
     quote_status: dict = field(default_factory=dict)
     quote_version: int = 0
-    books: dict = field(default_factory=dict)  # symbol -> Book
+    books: dict = field(default_factory=dict)  # (venue, symbol) -> Book
     watch: dict = field(default_factory=dict)  # pair_id -> (Instrument, Instrument, last_seen)
     wanted: dict = field(default_factory=dict)  # (venue, asset) -> matched symbols to parse
 
@@ -155,7 +155,8 @@ class Poller:
         self.touch()
         with self._lock:
             self._s.watch[pair.pair_id] = (pair.delta, pair.bybit, time.monotonic())
-            return self._s.books.get(pair.delta.symbol), self._s.books.get(pair.bybit.symbol)
+            return (self._s.books.get(("DELTA", pair.delta.symbol)),
+                    self._s.books.get(("BYBIT", pair.bybit.symbol)))
 
     def stop(self) -> None:
         self._stop.set()
@@ -181,6 +182,10 @@ class Poller:
             except VenueError as exc:
                 statuses += [SourceStatus("DELTA", a, "catalog", False, error=str(exc), state=exc.state,
                                           fetched_ms=_now_ms()) for a in self.assets]
+            except Exception as exc:
+                statuses += [SourceStatus("DELTA", a, "catalog", False,
+                                          error=f"internal: {type(exc).__name__}",
+                                          state="DEGRADED_REST", fetched_ms=_now_ms()) for a in self.assets]
             for a in self.assets:
                 try:
                     b_out[a] = bybit.fetch_instruments((a,))[a]
@@ -188,18 +193,30 @@ class Poller:
                 except VenueError as exc:
                     statuses.append(SourceStatus("BYBIT", a, "catalog", False, error=str(exc),
                                                  state=exc.state, fetched_ms=_now_ms()))
+                except Exception as exc:
+                    statuses.append(SourceStatus("BYBIT", a, "catalog", False,
+                                                 error=f"internal: {type(exc).__name__}",
+                                                 state="DEGRADED_REST", fetched_ms=_now_ms()))
+            # Build outside the lock and publish one coherent snapshot per refresh.
+            with self._lock:
+                old_delta, old_bybit, old_pairs = self._s.delta_cat, self._s.bybit_cat, self._s.pairs
+            d_cat, b_cat, pairs, wanted = {}, {}, {}, {}
+            for a in self.assets:
+                d_cat[a] = d_out.get(a, old_delta.get(a, []))
+                b_cat[a] = b_out.get(a, old_bybit.get(a, []))
+                try:
+                    pairs[a] = match(d_cat[a], b_cat[a])
+                except Exception as exc:
+                    d_cat[a], b_cat[a], pairs[a] = (old_delta.get(a, []), old_bybit.get(a, []),
+                                                   old_pairs.get(a, []))
+                    statuses = [replace(st, ok=False, count=0, state="DEGRADED_REST",
+                                        error=f"matching error: {type(exc).__name__}")
+                                if st.asset == a and st.ok else st for st in statuses]
+                wanted[("DELTA", a)] = {pr.delta.symbol for pr in pairs[a]}
+                wanted[("BYBIT", a)] = {pr.bybit.symbol for pr in pairs[a]}
             with self._lock:
                 s = self._s
-                # Keep the last good catalog for a venue if this refresh failed.
-                d_cat = {a: d_out[a] for a in d_out} or s.delta_cat
-                b_cat = {**s.bybit_cat, **b_out}
-                s.delta_cat = {a: d_cat.get(a, []) for a in self.assets}
-                s.bybit_cat = {a: b_cat.get(a, []) for a in self.assets}
-                s.pairs = {a: match(s.delta_cat[a], s.bybit_cat[a]) for a in self.assets}
-                s.wanted = {}
-                for a in self.assets:
-                    s.wanted[("DELTA", a)] = {pr.delta.symbol for pr in s.pairs[a]}
-                    s.wanted[("BYBIT", a)] = {pr.bybit.symbol for pr in s.pairs[a]}
+                s.delta_cat, s.bybit_cat, s.pairs, s.wanted = d_cat, b_cat, pairs, wanted
                 s.cat_status = statuses
                 s.catalog_version += 1
             self._catalog_ready.set()
@@ -254,13 +271,20 @@ class Poller:
         while not self._stop.is_set():
             started = time.monotonic()
             with self._lock:
-                now = time.monotonic()
-                self._s.watch = {k: v for k, v in self._s.watch.items() if now - v[2] < WATCH_TTL_S}
-                watched = list(self._s.watch.values())
-                live = {i.symbol for d, b, _ in watched for i in (d, b)}
-                self._s.books = {k: v for k, v in self._s.books.items() if k in live}
-            for d_inst, b_inst, _ in watched:
-                for book in (delta_india.fetch_book(d_inst), bybit.fetch_book(b_inst)):
-                    with self._lock:
-                        self._s.books[book.symbol] = book
+                now, t = time.monotonic(), _now_ms()
+                self._s.watch = {k: v for k, v in self._s.watch.items()
+                                 if now - v[2] < WATCH_TTL_S and t < min(v[0].expiry_ms, v[1].expiry_ms)}
+                watched = {(i.venue, i.symbol): i for d, b, _ in self._s.watch.values() for i in (d, b)}
+                self._s.books = {k: v for k, v in self._s.books.items() if k in watched}
+            for key, inst in watched.items():
+                if self._stop.is_set():
+                    break
+                if _now_ms() >= inst.expiry_ms:
+                    continue
+                try:
+                    book = _VENUES[inst.venue].fetch_book(inst)
+                except Exception as exc:
+                    book = Book(inst.symbol, error=f"{inst.venue.title()} book parser: {type(exc).__name__}")
+                with self._lock:
+                    self._s.books[key] = book
             self._sleep(BOOK_INTERVAL_S - (time.monotonic() - started))
